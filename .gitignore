@@ -1,1 +1,14 @@
 check.sql
+
+# dbt
+target/
+dbt_packages/
+logs/
+profiles.yml
+!profiles.yml.example
+
+# secrets / environments
+.env
+.venv
+*.p8
+*.pub

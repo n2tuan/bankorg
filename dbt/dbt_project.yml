@@ -1,0 +1,30 @@
+name: bankorg
+version: "0.1.0"
+config-version: 2
+
+profile: bankorg
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+models:
+  bankorg:
+    staging:
+      core_banking:
+        +materialized: view
+        +schema: STAGING
+    marts:
+      core:
+        +materialized: table
+        +schema: CORE
+
+snapshots:
+  bankorg:
+    +schema: SNAPSHOTS
