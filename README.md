@@ -10,7 +10,7 @@ RAW (PRD_RAW.CORE_BANKING)  ->  staging (views)  ->  snapshots (SCD2)  ->  marts
 
 | Layer | Location | Notes |
 |---|---|---|
-| RAW | `PRD_RAW.CORE_BANKING` | `BRANCHES`, `CUSTOMERS`, `ACCOUNTS` (daily full snapshots keyed by `_SNAPSHOT_DATE`) and `TRANSACTIONS` (CDC events). All columns VARCHAR, append-only. |
+| RAW | `PRD_RAW.CORE_BANKING` | `BRANCHES`, `CUSTOMERS`, `ACCOUNTS` (daily full snapshots keyed by `_SNAPSHOT_DATE`) and `TRANSACTIONS` (CDC events). Source columns VARCHAR, `_SNAPSHOT_DATE` DATE, append-only. |
 | Staging | `dbt/models/staging/core_banking/` | Views. Latest snapshot, typed, cleaned, deduplicated. |
 | Snapshots | `dbt/snapshots/` | SCD2 history in schema `SNAPSHOTS` (see [ADR 0001](docs/adr/0001-dbt-snapshot-for-scd2.md)). |
 | Marts | `dbt/models/marts/core/` | Tables (dimensions, facts). |
@@ -21,7 +21,7 @@ Status: only `stg_core_banking__branches` is implemented. The customers, account
 
 ## Snowflake DDL
 
-The scripts that create the RAW tables are kept outside the dbt project, in the repo's Snowflake scripts folder, not in `dbt/`. The dbt project does not create RAW tables.
+The Snowflake DDL scripts live in [`snowflake/`](snowflake/): the dbt role, warehouse and key-pair service user (`01_create_dbt_role_and_user.sql`) and the RAW tables in `PRD_RAW.CORE_BANKING` (`11`-`15`). The dbt project does not create RAW tables.
 
 ## Setup
 
@@ -42,8 +42,8 @@ Nothing is stored in files; credentials come from the environment only.
 | `SNOWFLAKE_USER` | Snowflake user |
 | `SNOWFLAKE_PRIVATE_KEY_PATH` | Path to the encrypted private key (`.p8`) |
 | `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` | Passphrase of that key |
-| `SNOWFLAKE_ROLE` | Role to use |
-| `SNOWFLAKE_WAREHOUSE` | Warehouse to use |
+| `SNOWFLAKE_ROLE` | Role to use (`DBT_ROLE` per the scripts) |
+| `SNOWFLAKE_WAREHOUSE` | Warehouse to use (`DBT_WH` per the scripts) |
 
 ```bash
 export SNOWFLAKE_ACCOUNT=...

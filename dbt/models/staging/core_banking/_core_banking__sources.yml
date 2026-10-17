@@ -16,14 +16,26 @@ sources:
         columns:
           - name: BRANCH_CODE
             description: Business key of the branch.
+          - name: BRANCH_NAME
+            description: Branch name.
+          - name: REGION
+            description: Region, e.g. NORTH / CENTRAL / SOUTH.
+          - name: CITY
+            description: City.
+          - name: PROVINCE
+            description: Province.
+          - name: ADDRESS_LINE
+            description: Street address.
+          - name: BRANCH_TYPE
+            description: Branch type, e.g. HEAD_OFFICE / FULL_SERVICE / SATELLITE.
           - name: BRANCH_STATUS
-            description: Branch status.
+            description: Branch status, e.g. ACTIVE / CLOSED.
           - name: OPEN_DATE
             description: Opening date as text.
           - name: CLOSE_DATE
             description: Closing date as text; empty while open.
           - name: _SNAPSHOT_DATE
-            description: Date of the daily snapshot this row belongs to (VARCHAR).
+            description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
             description: Name of the file this row was loaded from.
           - name: _FILE_ROW_NUMBER
@@ -36,7 +48,7 @@ sources:
         description: Daily full snapshot of customers (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
         columns:
           - name: _SNAPSHOT_DATE
-            description: Date of the daily snapshot this row belongs to (VARCHAR).
+            description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
             description: Name of the file this row was loaded from.
           - name: _FILE_ROW_NUMBER
@@ -49,7 +61,7 @@ sources:
         description: Daily full snapshot of accounts (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
         columns:
           - name: _SNAPSHOT_DATE
-            description: Date of the daily snapshot this row belongs to (VARCHAR).
+            description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
             description: Name of the file this row was loaded from.
           - name: _FILE_ROW_NUMBER

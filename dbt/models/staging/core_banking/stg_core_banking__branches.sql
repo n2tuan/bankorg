@@ -11,7 +11,7 @@ latest_snapshot as (
 
     select *
     from source
-    qualify try_to_date(_snapshot_date) = max(try_to_date(_snapshot_date)) over ()
+    qualify _snapshot_date = max(_snapshot_date) over ()
 
 ),
 
@@ -19,10 +19,16 @@ cleaned as (
 
     select
         upper(trim(branch_code))            as branch_code,
+        trim(branch_name)                   as branch_name,
+        upper(trim(region))                 as region,
+        trim(city)                          as city,
+        trim(province)                      as province,
+        trim(address_line)                  as address_line,
+        upper(trim(branch_type))            as branch_type,
         upper(trim(branch_status))          as branch_status,
         try_to_date(trim(open_date))        as open_date,
         try_to_date(trim(close_date))       as close_date,
-        try_to_date(_snapshot_date)         as snapshot_date,
+        _snapshot_date                      as snapshot_date,
         _source_file,
         _file_row_number,
         _loaded_at,
