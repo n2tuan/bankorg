@@ -45,11 +45,12 @@ Nothing is stored in files; credentials come from the environment only.
 | `SNOWFLAKE_ROLE` | Role to use (`DBT_ROLE` per the scripts) |
 | `SNOWFLAKE_WAREHOUSE` | Warehouse to use (`DBT_WH` per the scripts) |
 
+Keep the values in `dbt/.env` (git-ignored; start from `dbt/.env.example`). The private key itself lives outside the repo, e.g. `~/.snowflake/bankorg_dbt.p8`. Load the variables into your shell before running dbt:
+
 ```bash
-export SNOWFLAKE_ACCOUNT=...
-export SNOWFLAKE_USER=...
-# ...and the rest
+cp dbt/.env.example dbt/.env                   # then fill it in
 cp dbt/profiles.yml.example dbt/profiles.yml   # git-ignored
+set -a; source dbt/.env; set +a
 ```
 
 ## Running dbt
