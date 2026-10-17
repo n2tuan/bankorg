@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: stg_core_banking__branches
+    description: Latest daily snapshot of branches, cleaned and deduplicated per branch_code.
+    columns:
+      - name: branch_code
+        description: Upper-cased, trimmed business key of the branch.
+        data_tests:
+          - unique
+          - not_null
+      - name: branch_status
+        description: Upper-cased, trimmed branch status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ACTIVE", "CLOSED"]

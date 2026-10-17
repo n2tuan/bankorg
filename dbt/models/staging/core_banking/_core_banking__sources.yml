@@ -1,0 +1,77 @@
+version: 2
+
+sources:
+  - name: core_banking
+    description: Raw core banking feeds loaded as-is (all columns VARCHAR), append-only.
+    database: PRD_RAW
+    schema: CORE_BANKING
+    config:
+      loaded_at_field: _LOADED_AT
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: BRANCHES
+        description: Daily full snapshot of branches (append-only, keyed by _SNAPSHOT_DATE).
+        columns:
+          - name: BRANCH_CODE
+            description: Business key of the branch.
+          - name: BRANCH_STATUS
+            description: Branch status.
+          - name: OPEN_DATE
+            description: Opening date as text.
+          - name: CLOSE_DATE
+            description: Closing date as text; empty while open.
+          - name: _SNAPSHOT_DATE
+            description: Date of the daily snapshot this row belongs to (VARCHAR).
+          - name: _SOURCE_FILE
+            description: Name of the file this row was loaded from.
+          - name: _FILE_ROW_NUMBER
+            description: Row number within the source file.
+          - name: _LOADED_AT
+            description: Timestamp when the row was loaded into RAW.
+          - name: _BATCH_ID
+            description: Identifier of the load batch.
+      - name: CUSTOMERS
+        description: Daily full snapshot of customers (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
+        columns:
+          - name: _SNAPSHOT_DATE
+            description: Date of the daily snapshot this row belongs to (VARCHAR).
+          - name: _SOURCE_FILE
+            description: Name of the file this row was loaded from.
+          - name: _FILE_ROW_NUMBER
+            description: Row number within the source file.
+          - name: _LOADED_AT
+            description: Timestamp when the row was loaded into RAW.
+          - name: _BATCH_ID
+            description: Identifier of the load batch.
+      - name: ACCOUNTS
+        description: Daily full snapshot of accounts (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
+        columns:
+          - name: _SNAPSHOT_DATE
+            description: Date of the daily snapshot this row belongs to (VARCHAR).
+          - name: _SOURCE_FILE
+            description: Name of the file this row was loaded from.
+          - name: _FILE_ROW_NUMBER
+            description: Row number within the source file.
+          - name: _LOADED_AT
+            description: Timestamp when the row was loaded into RAW.
+          - name: _BATCH_ID
+            description: Identifier of the load batch.
+      - name: TRANSACTIONS
+        description: CDC change events for transactions (append-only).
+        columns:
+          - name: CHANGE_TYPE
+            description: Type of change event.
+          - name: CHANGE_TS
+            description: Timestamp of the change at the source.
+          - name: CHANGE_SEQ
+            description: Ordering sequence of change events.
+          - name: _SOURCE_FILE
+            description: Name of the file this row was loaded from.
+          - name: _FILE_ROW_NUMBER
+            description: Row number within the source file.
+          - name: _LOADED_AT
+            description: Timestamp when the row was loaded into RAW.
+          - name: _BATCH_ID
+            description: Identifier of the load batch.

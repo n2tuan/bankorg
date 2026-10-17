@@ -12,3 +12,7 @@ profiles.yml
 .venv
 *.p8
 *.pub
+
+# misc
+.user.yml
+.DS_Store
