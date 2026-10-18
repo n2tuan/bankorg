@@ -184,8 +184,8 @@ BEGIN
     --     _SNAPSHOT_DATE only if the table has it
     EXECUTE IMMEDIATE 'SELECT LISTAGG(IFF(IS_SRC, COLUMN_NAME, NULL), '', '') WITHIN GROUP (ORDER BY ORDINAL_POSITION), '
         || 'COUNT_IF(IS_SRC), COUNT_IF(COLUMN_NAME = ''_SNAPSHOT_DATE'') FROM ('
-        || 'SELECT COLUMN_NAME, ORDINAL_POSITION, (LEFT(COLUMN_NAME, 1) <> ''_'' AND UPPER(COLUMN_NAME) NOT IN ('
-        || 'SELECT UPPER(TRIM(VALUE)) FROM TABLE(SPLIT_TO_TABLE(''' || REPLACE(COALESCE(v_exclude, ''), '''', '''''') || ''', '',''))'
+        || 'SELECT COLUMN_NAME, ORDINAL_POSITION, (LEFT(COLUMN_NAME, 1) <> ''_'' AND NOT ARRAY_CONTAINS('
+        || 'UPPER(COLUMN_NAME)::VARIANT, SPLIT(REPLACE(UPPER(''' || REPLACE(COALESCE(v_exclude, ''), '''', '''''') || '''), '' '', ''''), '','')'
         || ')) AS IS_SRC FROM ' || v_db || '.INFORMATION_SCHEMA.COLUMNS '
         || 'WHERE TABLE_SCHEMA = ''' || v_schema || ''' AND TABLE_NAME = ''' || v_table || ''')';
     SELECT $1, $2, $3 INTO :v_cols, :v_ncols, :v_has_snap FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
