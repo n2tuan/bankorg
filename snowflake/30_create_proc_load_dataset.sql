@@ -284,7 +284,7 @@ EXCEPTION
 END;
 $$;
 
--- Usage (the tasks are created in a separate script) -------------------------------
+-- Usage (the tasks are created in script 32) -------------------------------
 --   Load one snapshot date (initial load, backfill, rerun):   CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE);
 --   Replace a date (job needs ALLOW_OVERWRITE = TRUE):        CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE, TRUE);
 --   Check:  SELECT * FROM OPS.LOAD_LOG ORDER BY LOG_ID DESC;
