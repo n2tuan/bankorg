@@ -1,7 +1,7 @@
 -- 33_create_task_monitor_load_jobs.sql
 -- Task that runs the monitor procedure OPS.MONITOR_LOAD_JOBS (script 31): retries failed loads and alerts.
 -- Starts at 06:00 Vietnam time, after the 05:00 load tasks (script 32), and repeats every hour until 23:00.
--- Run order: 13, 22, 30, 31, 32, then this script.
+-- Run order: 13, 22, 30, 31, 32 (it creates LOAD_WH), then this script.
 
 USE ROLE SYSADMIN;
 USE DATABASE PRD_RAW;
@@ -14,7 +14,7 @@ USE SCHEMA OPS;
 -- (a task body is changed by recreating the task, so keep the address out of the repo and edit it in Snowflake).
 -- A task never starts a new run while its previous run is still going (ALLOW_OVERLAPPING_EXECUTION = FALSE).
 CREATE OR REPLACE TASK MONITOR_LOAD_JOBS_TASK
-    WAREHOUSE = DBT_WH
+    WAREHOUSE = LOAD_WH
     SCHEDULE = 'USING CRON 0 6-23 * * * Asia/Ho_Chi_Minh'
     COMMENT = 'Hourly 06:00-23:00: retry failed RAW loads and alert on permanent errors / exhausted retries'
 AS
