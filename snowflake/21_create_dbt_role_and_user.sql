@@ -1,6 +1,6 @@
--- 00_create_dbt_role_and_user.sql
+-- 21_create_dbt_role_and_user.sql
 -- Service user for dbt, authenticated with a key pair (no password).
--- Run once as ACCOUNTADMIN. Rename the file if 00_ is already taken.
+-- Run once as ACCOUNTADMIN, after the RAW database and schemas exist (11_create_raw_db.sql).
 
 USE ROLE ACCOUNTADMIN;
 
@@ -21,6 +21,11 @@ GRANT USAGE ON DATABASE PRD_RAW TO ROLE DBT_ROLE;
 GRANT USAGE ON SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
 GRANT SELECT ON ALL TABLES IN SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
 GRANT SELECT ON FUTURE TABLES IN SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
+
+-- Read access to the load log (OPS), e.g. for freshness checks
+GRANT USAGE ON SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;
+GRANT SELECT ON ALL TABLES IN SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;
 
 -- Write access to the warehouse databases ------------------------------------
 CREATE DATABASE IF NOT EXISTS DEV_DWH;

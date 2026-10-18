@@ -45,7 +45,7 @@ for d in 2026-10-19 2026-10-20 2026-10-21; do python3 scripts/generate_daily_dat
 
 ### Output layout
 
-Mirrors the bucket layout in `snowflake/02_create_gcs_integration.sql`:
+Mirrors the bucket layout in `snowflake/22_create_gcs_integration.sql`:
 
 ```
 data/generated/

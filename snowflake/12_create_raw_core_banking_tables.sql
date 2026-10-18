@@ -1,4 +1,4 @@
--- 12_create_raw_tables.sql
+-- 12_create_raw_core_banking_tables.sql
 -- Landing tables for PRD_RAW.CORE_BANKING: CUSTOMERS, ACCOUNTS, TRANSACTIONS, BRANCHES.
 -- All append-only; all source columns are VARCHAR so a bad value never fails the load.
 -- Typing, dedup and row_hash happen in dbt staging.
