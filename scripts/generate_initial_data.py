@@ -3,9 +3,10 @@
 Columns match snowflake/12-14 source columns (no load-metadata columns).
 All data is fake. Deterministic: same SEED -> same files.
 
-Usage: python3 scripts/generate_sample_data.py
+Usage: python3 scripts/generate_initial_data.py
 """
 import csv
+import json
 import random
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -188,9 +189,19 @@ TXN_H = ["TRANSACTION_ID", "ACCOUNT_ID", "TRANSACTION_TYPE", "AMOUNT", "CURRENCY
 
 if __name__ == "__main__":
     br = read_branches()
+    total = len(list(csv.DictReader(open(ROOT / "branches" / "branches_original_50.csv", newline=""))))
+    print(f"data/initial/core_banking/branches/branches_original_50.csv: {total} rows (read only)")
     cu = customers(br)
     ac = accounts(cu, br)
     tx = transactions(ac)
     write_csv(ROOT / "customers" / f"customers_original_{len(cu)}.csv", CUST_H, cu)
     write_csv(ROOT / "accounts" / f"accounts_original_{len(ac)}.csv", ACC_H, ac)
     write_csv(ROOT / "transactions" / f"transactions_original_{len(tx)}.csv", TXN_H, tx)
+
+    # per-dataset readiness marker next to each CSV (same content that is uploaded to GCS)
+    counts = {"branches": total, "customers": len(cu), "accounts": len(ac), "transactions": len(tx)}
+    for name, n in counts.items():
+        (ROOT / name / "_SUCCESS.json").write_text(json.dumps(
+            {"dataset": name, "snapshot_date": str(SNAPSHOT_DATE), "based_on": None,
+             "file": f"{name}_original_{n}.csv", "rows": n}, indent=2) + "\n")
+

@@ -1,0 +1,7 @@
+{
+  "dataset": "customers",
+  "snapshot_date": "2026-10-18",
+  "based_on": null,
+  "file": "customers_original_300.csv",
+  "rows": 300
+}

@@ -7,11 +7,12 @@ backfill of earlier days stays consistent.
 
 Output (mirrors the GCS layout in snowflake/02_create_gcs_integration.sql):
   <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/<dataset>_YYYYMMDD.csv
-  <out>/core_banking/_READY/snapshot_date=YYYY-MM-DD/_SUCCESS.json   (readiness marker, written last)
+  <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/_SUCCESS.json  (per-dataset readiness marker)
+Upload the CSV first and its _SUCCESS.json last; each dataset can be uploaded and loaded on its own.
 branches/customers/accounts = full snapshot of the day; transactions = CDC delta (I/U/D events).
 
 Usage:
-  python3 scripts/generate_daily_data.py --date 2026-10-18
+  python3 scripts/generate_daily_data.py --date 2026-10-19
   python3 scripts/generate_daily_data.py --date 2026-10-18 --out data/generated --seed 7
 """
 import argparse
@@ -25,7 +26,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_sample_data as g  # reuse value generators and column headers
+import generate_initial_data as g  # reuse value generators and column headers
 
 REPO = Path(__file__).resolve().parents[1]
 INITIAL = REPO / "data" / "initial" / "core_banking"
@@ -233,6 +234,10 @@ def main():
         p = out / "core_banking" / name / f"snapshot_date={day}" / f"{name}_{ymd}.csv"
         write(p, header, rows)
         files[name] = {"path": str(p.relative_to(out)), "rows": len(rows)}
+        # readiness marker for this dataset, next to its CSV (upload it last)
+        (p.parent / "_SUCCESS.json").write_text(json.dumps(
+            {"dataset": name, "snapshot_date": str(day), "based_on": based_on,
+             "file": p.name, "rows": len(rows)}, indent=2) + "\n")
 
     # carry state forward: transactions state = history + today's events
     sd = state_dir / f"dt={day}"
@@ -242,12 +247,7 @@ def main():
                                ("transactions", th, tx + events)]:
         write(sd / f"{name}.csv", header, rows)
 
-    # readiness marker last: the processing job only starts once this exists
-    marker = out / "core_banking" / "_READY" / f"snapshot_date={day}" / "_SUCCESS.json"
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"snapshot_date": str(day), "based_on": based_on, "files": files}, indent=2) + "\n")
-
-    print(f"snapshot_date={day} (based on {based_on or 'sample bootstrap'})")
+    print(f"snapshot_date={day} (based on {based_on or 'initial files'})")
     for n, f in files.items():
         print(f"  {n:<13}{f['rows']:>6} rows  {f['path']}")
 

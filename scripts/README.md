@@ -4,16 +4,16 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 
 | Script | Purpose |
 |---|---|
-| `generate_sample_data.py` | One-off: builds the **initial load** (snapshot 2026-10-18) into `data/initial/core_banking/` |
+| `generate_initial_data.py` | One-off: builds the **initial load** (snapshot 2026-10-18) into `data/initial/core_banking/` |
 | `generate_daily_data.py` | Daily: builds **one day** of the 4 datasets into `data/generated/` |
 
 ## 1. Initial data
 
 ```bash
-python3 scripts/generate_sample_data.py
+python3 scripts/generate_initial_data.py
 ```
 
-Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_4410.csv` under `data/initial/core_banking/<dataset>/`. The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
+Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_4410.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
 
 - Transactions cover 2026-09-01 to 2026-10-18, all `CHANGE_TYPE = I`.
 - Customers and accounts link to the 50 branches; accounts link to customers.
@@ -51,11 +51,11 @@ Mirrors the bucket layout in `snowflake/02_create_gcs_integration.sql`:
 data/generated/
   core_banking/
     <dataset>/snapshot_date=YYYY-MM-DD/<dataset>_YYYYMMDD.csv
-    _READY/snapshot_date=YYYY-MM-DD/_SUCCESS.json     <- readiness marker, written last
+    <dataset>/snapshot_date=YYYY-MM-DD/_SUCCESS.json  <- per-dataset readiness marker
   _state/dt=YYYY-MM-DD/<dataset>.csv                   <- generator memory, not part of the feed
 ```
 
-`_SUCCESS.json` lists the files and row counts. The processing job should wait for it.
+Each dataset has its own `_SUCCESS.json` (dataset, snapshot date, file name, row count) next to its CSV, so datasets can be uploaded and loaded independently. Upload the CSV first and the marker last. The Snowflake load task for a dataset waits for that dataset's marker; a job that needs all four (dbt) checks that all four markers exist. The loader's `COPY INTO` uses `PATTERN = '.*[.]csv'` so the marker is never read as data.
 
 ### How state works
 
@@ -67,3 +67,16 @@ data/generated/
 - Deleting `_state/` makes the next run restart from the initial files and breaks continuity with feeds already generated.
 
 `data/generated/` is git-ignored.
+
+## 3. Upload to GCS
+
+```bash
+scripts/upload_to_gcs.sh --date 2026-10-19                          # all 4 datasets from data/generated
+scripts/upload_to_gcs.sh --date 2026-10-19 --datasets customers,accounts  # only some datasets
+scripts/upload_to_gcs.sh --date 2026-10-18 --source initial        # initial load (uses the markers in data/initial)
+scripts/upload_to_gcs.sh --date 2026-10-19 --dry-run               # validate only, upload nothing
+```
+
+Per dataset it first validates locally (CSV exists, header matches the RAW table, row count matches the marker), then uploads the CSV and the `_SUCCESS.json` marker last. Needs `gcloud` logged in; the bucket defaults to `gs://bankorg-prd-raw-landing/core_banking` (override with `BUCKET`).
+
+Re-upload of a published day is controlled by `--overwrite Y|N` (default `N`). With `N` the script skips a dataset whose marker is already in the bucket and says so. With `Y` it removes the old marker and any other CSV in that date folder, uploads the CSV again and the marker last. If Snowflake already loaded that date, delete its RAW rows before reloading changed files.
