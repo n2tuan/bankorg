@@ -47,6 +47,8 @@ DECLARE
     v_failed    NUMBER  DEFAULT 0;
     v_in_a_row  NUMBER  DEFAULT 0;
     v_res       VARCHAR;
+    v_job_name  VARCHAR;
+    v_job_date  DATE;
     v_mail      VARCHAR DEFAULT 'not configured';
     c_retry CURSOR FOR
         SELECT JOB_NAME, SNAP FROM PRD_RAW.OPS.MONITOR_STATE_TMP WHERE ACTION = 'RETRY' ORDER BY SNAP, N_FAIL, JOB_ID;
@@ -134,7 +136,10 @@ BEGIN
         END IF;
         v_tried := v_tried + 1;
         BEGIN
-            CALL PRD_RAW.OPS.LOAD_DATASET(:rec.JOB_NAME, :rec.SNAP, FALSE) INTO :v_res;
+            -- cursor fields cannot be used as bind variables in CALL: copy them to variables first
+            v_job_name := rec.JOB_NAME;
+            v_job_date := rec.SNAP;
+            CALL PRD_RAW.OPS.LOAD_DATASET(:v_job_name, :v_job_date, FALSE) INTO :v_res;
             IF (STARTSWITH(v_res, 'OK')) THEN
                 v_ok := v_ok + 1;
                 v_in_a_row := 0;
