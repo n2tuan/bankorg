@@ -1,7 +1,7 @@
 -- 32_create_tasks_load_datasets.sql
 -- One daily task per RAW feed, each calling the generic procedure OPS.LOAD_DATASET (script 30).
--- The date (yesterday, from DATE_OFFSET_DAYS in OPS.LOAD_JOB_CONFIG) and all other settings come
--- from the config table, so the tasks only carry the job name.
+-- Each task passes the snapshot date to load: yesterday in Vietnam time (today - 1 day, set here in the CALL).
+-- All other settings come from OPS.LOAD_JOB_CONFIG.
 -- Run order: 13 (config + log), 22 (stage + file formats), 30 (procedure), then this script.
 
 USE ROLE SYSADMIN;
@@ -17,28 +17,28 @@ CREATE OR REPLACE TASK LOAD_BRANCHES_TASK
     SCHEDULE = 'USING CRON 0 5 * * * Asia/Ho_Chi_Minh'
     COMMENT = 'Daily load of RAW.CORE_BANKING.BRANCHES (job LOAD_BRANCHES)'
 AS
-    CALL OPS.LOAD_DATASET('LOAD_BRANCHES');
+    CALL OPS.LOAD_DATASET('LOAD_BRANCHES', DATEADD(day, -1, CONVERT_TIMEZONE('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP())::DATE));
 
 CREATE OR REPLACE TASK LOAD_CUSTOMERS_TASK
     WAREHOUSE = DBT_WH
     SCHEDULE = 'USING CRON 0 5 * * * Asia/Ho_Chi_Minh'
     COMMENT = 'Daily load of RAW.CORE_BANKING.CUSTOMERS (job LOAD_CUSTOMERS)'
 AS
-    CALL OPS.LOAD_DATASET('LOAD_CUSTOMERS');
+    CALL OPS.LOAD_DATASET('LOAD_CUSTOMERS', DATEADD(day, -1, CONVERT_TIMEZONE('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP())::DATE));
 
 CREATE OR REPLACE TASK LOAD_ACCOUNTS_TASK
     WAREHOUSE = DBT_WH
     SCHEDULE = 'USING CRON 0 5 * * * Asia/Ho_Chi_Minh'
     COMMENT = 'Daily load of RAW.CORE_BANKING.ACCOUNTS (job LOAD_ACCOUNTS)'
 AS
-    CALL OPS.LOAD_DATASET('LOAD_ACCOUNTS');
+    CALL OPS.LOAD_DATASET('LOAD_ACCOUNTS', DATEADD(day, -1, CONVERT_TIMEZONE('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP())::DATE));
 
 CREATE OR REPLACE TASK LOAD_TRANSACTIONS_TASK
     WAREHOUSE = DBT_WH
     SCHEDULE = 'USING CRON 0 5 * * * Asia/Ho_Chi_Minh'
     COMMENT = 'Daily load of RAW.CORE_BANKING.TRANSACTIONS (job LOAD_TRANSACTIONS)'
 AS
-    CALL OPS.LOAD_DATASET('LOAD_TRANSACTIONS');
+    CALL OPS.LOAD_DATASET('LOAD_TRANSACTIONS', DATEADD(day, -1, CONVERT_TIMEZONE('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP())::DATE));
 
 -- 2) One-time privilege (ACCOUNTADMIN) so SYSADMIN can run tasks ------------------
 -- Skip if it was already granted when the old LOAD_BRANCHES_TASK was set up.
@@ -52,7 +52,7 @@ USE ROLE SYSADMIN;
 --   CALL OPS.LOAD_DATASET('LOAD_CUSTOMERS',    '2026-10-18'::DATE);
 --   CALL OPS.LOAD_DATASET('LOAD_ACCOUNTS',     '2026-10-18'::DATE);
 --   CALL OPS.LOAD_DATASET('LOAD_TRANSACTIONS', '2026-10-18'::DATE);
--- Dry run of a task (loads yesterday relative to now):
+-- Run a task now (it loads yesterday, relative to now):
 --   EXECUTE TASK LOAD_BRANCHES_TASK;
 -- Check results:
 --   SELECT * FROM OPS.LOAD_LOG ORDER BY LOG_ID DESC;

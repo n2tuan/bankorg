@@ -30,7 +30,6 @@ CREATE TABLE IF NOT EXISTS LOAD_JOB_CONFIG (
     EXCLUDE_COLUMNS       VARCHAR       COMMENT 'Comma separated target columns the load must not fill from the CSV, e.g. COL_A, COL_B. NULL = none. Columns starting with _ are always excluded (load metadata)',
 
     -- run rules
-    DATE_OFFSET_DAYS      NUMBER        DEFAULT 1 COMMENT 'Scheduled run loads CURRENT_DATE - this many days (1 = yesterday)',
     ALLOW_OVERWRITE       BOOLEAN       DEFAULT FALSE COMMENT 'TRUE = a manual CALL with overwrite may delete and reload a date',
     STALE_AFTER_MINUTES   NUMBER        DEFAULT 60 COMMENT 'A PENDING / RUNNING log row older than this is treated as dead',
 

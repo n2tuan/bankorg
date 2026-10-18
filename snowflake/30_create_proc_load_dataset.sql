@@ -11,12 +11,13 @@ USE ROLE SYSADMIN;
 USE DATABASE PRD_RAW;
 USE SCHEMA OPS;
 
--- P_SNAPSHOT_DATE NULL = scheduled run: CURRENT_DATE (Vietnam time) minus DATE_OFFSET_DAYS of the job.
+-- P_SNAPSHOT_DATE: the business date to load, i.e. the folder snapshot_date=YYYY-MM-DD. Always required,
+--   and no offset is applied here: the task subtracts the day offset before it calls this procedure.
 -- P_OVERWRITE = TRUE (manual only, and only if the job has ALLOW_OVERWRITE): delete the date's rows
 --   and load its files again in one transaction (a failed load restores the old rows).
 CREATE OR REPLACE PROCEDURE LOAD_DATASET(
     P_JOB_NAME      VARCHAR,
-    P_SNAPSHOT_DATE DATE    DEFAULT NULL,
+    P_SNAPSHOT_DATE DATE,
     P_OVERWRITE     BOOLEAN DEFAULT FALSE
 )
 RETURNS VARCHAR
@@ -26,7 +27,6 @@ AS
 $$
 DECLARE
     -- fixed settings
-    v_tz         VARCHAR DEFAULT 'Asia/Ho_Chi_Minh';
     v_marker_ff  VARCHAR DEFAULT 'PRD_RAW.CORE_BANKING.JSON_FF';
     -- job config
     v_job_id     NUMBER;
@@ -41,7 +41,6 @@ DECLARE
     v_table      VARCHAR;
     v_target     VARCHAR;
     v_exclude    VARCHAR;
-    v_offset     NUMBER;
     v_allow_ow   BOOLEAN;
     v_stale      NUMBER;
     v_total      NUMBER;
@@ -87,17 +86,16 @@ BEGIN
         RETURN 'SKIPPED: job ' || P_JOB_NAME || ' is disabled';
     END IF;
     SELECT JOB_ID, DATASET, SOURCE_STAGE, SOURCE_FOLDER, FILE_FORMAT, FILE_PATTERN, MARKER_FILE,
-           TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE, EXCLUDE_COLUMNS, DATE_OFFSET_DAYS, ALLOW_OVERWRITE, STALE_AFTER_MINUTES
+           TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE, EXCLUDE_COLUMNS, ALLOW_OVERWRITE, STALE_AFTER_MINUTES
         INTO :v_job_id, :v_dataset, :v_stage, :v_folder, :v_ff, :v_pattern, :v_marker,
-             :v_db, :v_schema, :v_table, :v_exclude, :v_offset, :v_allow_ow, :v_stale
+             :v_db, :v_schema, :v_table, :v_exclude, :v_allow_ow, :v_stale
         FROM PRD_RAW.OPS.LOAD_JOB_CONFIG WHERE JOB_NAME = :P_JOB_NAME AND ENABLED
         ORDER BY JOB_ID DESC LIMIT 1;
 
     v_target := v_db || '.' || v_schema || '.' || v_table;
 
-    -- 2) Date to load, GCS folder of that date, batch id of this run
-    v_snap  := COALESCE(:P_SNAPSHOT_DATE,
-                        DATEADD(day, -1 * :v_offset, CONVERT_TIMEZONE(:v_tz, CURRENT_TIMESTAMP())::DATE));
+    -- 2) Date to load (as given), GCS folder of that date, batch id of this run
+    v_snap  := :P_SNAPSHOT_DATE;
     v_date  := TO_VARCHAR(:v_snap, 'YYYY-MM-DD');
     v_path  := v_stage || '/' || v_folder || '/snapshot_date=' || v_date || '/';
     v_batch := v_dataset || '_' || v_date || '_' || TO_VARCHAR(CURRENT_TIMESTAMP(), 'YYYYMMDDHH24MISS');
@@ -273,7 +271,6 @@ END;
 $$;
 
 -- Usage (the tasks are created in a separate script) -------------------------------
---   Scheduled run (date = yesterday, from DATE_OFFSET_DAYS):  CALL OPS.LOAD_DATASET('LOAD_BRANCHES');
---   Backfill / initial load of one date:                      CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE);
+--   Load one snapshot date (initial load, backfill, rerun):   CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE);
 --   Replace a date (job needs ALLOW_OVERWRITE = TRUE):        CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE, TRUE);
 --   Check:  SELECT * FROM OPS.LOAD_LOG ORDER BY LOG_ID DESC;

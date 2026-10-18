@@ -3,8 +3,8 @@
 -- Reads OPS.LOAD_JOB_CONFIG (rules per job) and OPS.LOAD_LOG (history), calls OPS.LOAD_DATASET (script 30).
 -- Run order: 13, 22, 30, then this script. The task that runs it is created separately.
 --
--- For every enabled job and each of the last RETRY_WINDOW_DAYS expected dates, the state is:
---   NOT_RUN    no log row at all (the load task never ran for this date)  -> ignored, not retried
+-- For every enabled job and each snapshot date with log rows in the last RETRY_WINDOW_DAYS days, the state is
+-- (a date that has no log row at all is not looked at):
 --   DONE       an OK row exists
 --   RUNNING    a PENDING / RUNNING row younger than STALE_AFTER_MINUTES exists
 --   PERMANENT  the last attempt failed with IS_RETRYABLE = FALSE      -> alert, no retry
@@ -65,16 +65,9 @@ BEGIN
           AND l.LOGGED_AT < DATEADD(minute, -1 * c.STALE_AFTER_MINUTES, CURRENT_TIMESTAMP());
     v_abandoned := SQLROWCOUNT;
 
-    -- 2) State of every enabled job and expected date in its window
+    -- 2) State of every enabled job and snapshot date that has log rows, inside its RETRY_WINDOW_DAYS
     CREATE OR REPLACE TEMPORARY TABLE PRD_RAW.OPS.MONITOR_STATE_TMP AS
-    WITH dates AS (
-        SELECT c.JOB_ID, c.JOB_NAME, c.MAX_RETRIES, c.RETRY_BACKOFF_MINUTES AS BACKOFF_MIN, c.ALERT_ENABLED,
-               DATEADD(day, -1 * (c.DATE_OFFSET_DAYS + f.VALUE::NUMBER),
-                       CONVERT_TIMEZONE(:v_tz, CURRENT_TIMESTAMP())::DATE) AS SNAP
-        FROM PRD_RAW.OPS.LOAD_JOB_CONFIG c, LATERAL FLATTEN(INPUT => ARRAY_GENERATE_RANGE(0, c.RETRY_WINDOW_DAYS)) f
-        WHERE c.ENABLED
-    ),
-    agg AS (
+    WITH agg AS (
         SELECT JOB_ID, SNAPSHOT_DATE,
                COUNT_IF(STATUS = 'OK') AS N_OK,
                COUNT_IF(STATUS IN ('SKIPPED', 'ERROR')) AS N_FAIL,
@@ -86,21 +79,22 @@ BEGIN
         FROM PRD_RAW.OPS.LOAD_LOG
         QUALIFY ROW_NUMBER() OVER (PARTITION BY JOB_ID, SNAPSHOT_DATE ORDER BY LOG_ID DESC) = 1
     )
-    SELECT d.JOB_ID, d.JOB_NAME, d.SNAP, d.ALERT_ENABLED,
-           COALESCE(a.N_FAIL, 0) AS N_FAIL,
+    SELECT c.JOB_ID, c.JOB_NAME, a.SNAPSHOT_DATE AS SNAP, c.ALERT_ENABLED,
+           a.N_FAIL,
            l.LOG_ID AS LAST_LOG_ID, l.MESSAGE AS LAST_MESSAGE, l.ALERTED_AT AS LAST_ALERTED_AT,
            CASE
-               WHEN l.LOG_ID IS NULL THEN 'NOT_RUN'
-               WHEN COALESCE(a.N_OK, 0) > 0 THEN 'DONE'
-               WHEN COALESCE(a.N_ACTIVE, 0) > 0 THEN 'RUNNING'
+               WHEN a.N_OK > 0 THEN 'DONE'
+               WHEN a.N_ACTIVE > 0 THEN 'RUNNING'
                WHEN l.STATUS = 'ERROR' AND NOT COALESCE(l.IS_RETRYABLE, FALSE) THEN 'PERMANENT'
-               WHEN COALESCE(a.N_FAIL, 0) >= d.MAX_RETRIES THEN 'GAVE_UP'
-               WHEN l.FINISHED_AT > DATEADD(minute, -1 * d.BACKOFF_MIN, CURRENT_TIMESTAMP()) THEN 'WAIT'
+               WHEN a.N_FAIL >= c.MAX_RETRIES THEN 'GAVE_UP'
+               WHEN l.FINISHED_AT > DATEADD(minute, -1 * c.RETRY_BACKOFF_MINUTES, CURRENT_TIMESTAMP()) THEN 'WAIT'
                ELSE 'RETRY'
            END AS ACTION
-    FROM dates d
-    LEFT JOIN agg a    ON a.JOB_ID = d.JOB_ID AND a.SNAPSHOT_DATE = d.SNAP
-    LEFT JOIN latest l ON l.JOB_ID = d.JOB_ID AND l.SNAPSHOT_DATE = d.SNAP;
+    FROM PRD_RAW.OPS.LOAD_JOB_CONFIG c
+    JOIN agg a    ON a.JOB_ID = c.JOB_ID
+    JOIN latest l ON l.JOB_ID = a.JOB_ID AND l.SNAPSHOT_DATE = a.SNAPSHOT_DATE
+    WHERE c.ENABLED
+      AND a.SNAPSHOT_DATE > DATEADD(day, -1 * c.RETRY_WINDOW_DAYS, CONVERT_TIMEZONE(:v_tz, CURRENT_TIMESTAMP())::DATE);
 
     SELECT COUNT(*), COUNT_IF(ACTION = 'RETRY') INTO :v_checked, :v_cand FROM PRD_RAW.OPS.MONITOR_STATE_TMP;
 
