@@ -55,6 +55,10 @@ CREATE FILE FORMAT IF NOT EXISTS CSV_FF
     TRIM_SPACE = TRUE
     ENCODING = 'UTF8';
 
+-- Reads the _SUCCESS.json readiness markers (one JSON object per file)
+CREATE FILE FORMAT IF NOT EXISTS JSON_FF
+    TYPE = JSON;
+
 CREATE STAGE IF NOT EXISTS GCS_CORE_BANKING_STG
     URL = 'gcs://bankorg-prd-raw-landing/core_banking/'
     STORAGE_INTEGRATION = GCS_RAW_INT
