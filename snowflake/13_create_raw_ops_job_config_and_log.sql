@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS LOAD_JOB_CONFIG (
     SOURCE_STAGE          VARCHAR       COMMENT 'External stage holding the feeds',
     SOURCE_FOLDER         VARCHAR       COMMENT 'Dataset folder; files live in <folder>/snapshot_date=YYYY-MM-DD/',
     FILE_FORMAT           VARCHAR       COMMENT 'File format used by COPY INTO',
-    FILE_PATTERN          VARCHAR       COMMENT 'Regex of the data files, so the marker is never read as data',
+    FILE_PATTERN          VARCHAR       COMMENT 'Regex (not a glob) of the data files, matched against the file path, e.g. .*branches[^/]*[.]csv; keeps the marker and stray files out',
     MARKER_FILE           VARCHAR       COMMENT 'Readiness marker file name in the date folder',
 
     -- target
@@ -52,11 +52,11 @@ COMMENT = 'Load job configuration, one row per job';
 MERGE INTO LOAD_JOB_CONFIG t
 USING (
     SELECT * FROM VALUES
-        ('LOAD_BRANCHES',     'branches',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'branches',     'PRD_RAW', 'CORE_BANKING', 'BRANCHES',     TRUE,  60,  'Reference snapshot'),
-        ('LOAD_CUSTOMERS',    'customers',    '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'customers',    'PRD_RAW', 'CORE_BANKING', 'CUSTOMERS',    TRUE,  60,  'Daily full snapshot'),
-        ('LOAD_ACCOUNTS',     'accounts',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'accounts',     'PRD_RAW', 'CORE_BANKING', 'ACCOUNTS',     TRUE,  60,  'Daily full snapshot'),
-        ('LOAD_TRANSACTIONS', 'transactions', '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'transactions', 'PRD_RAW', 'CORE_BANKING', 'TRANSACTIONS', FALSE, 120, 'Daily CDC delta, append-only, no overwrite')
-        AS v (JOB_NAME, DATASET, SOURCE_STAGE, SOURCE_FOLDER, TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE, ALLOW_OVERWRITE, STALE_AFTER_MINUTES, NOTES)
+        ('LOAD_BRANCHES',     'branches',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'branches',     'PRD_RAW', 'CORE_BANKING', 'BRANCHES', '.*branches[^/]*[.]csv',     TRUE,  60,  'Reference snapshot'),
+        ('LOAD_CUSTOMERS',    'customers',    '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'customers',    'PRD_RAW', 'CORE_BANKING', 'CUSTOMERS', '.*customers[^/]*[.]csv',    TRUE,  60,  'Daily full snapshot'),
+        ('LOAD_ACCOUNTS',     'accounts',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'accounts',     'PRD_RAW', 'CORE_BANKING', 'ACCOUNTS', '.*accounts[^/]*[.]csv',     TRUE,  60,  'Daily full snapshot'),
+        ('LOAD_TRANSACTIONS', 'transactions', '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'transactions', 'PRD_RAW', 'CORE_BANKING', 'TRANSACTIONS', '.*transactions[^/]*[.]csv', FALSE, 120, 'Daily CDC delta, append-only, no overwrite')
+        AS v (JOB_NAME, DATASET, SOURCE_STAGE, SOURCE_FOLDER, TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE, FILE_PATTERN, ALLOW_OVERWRITE, STALE_AFTER_MINUTES, NOTES)
 ) s
 ON t.JOB_NAME = s.JOB_NAME
 WHEN NOT MATCHED THEN INSERT (
@@ -64,7 +64,7 @@ WHEN NOT MATCHED THEN INSERT (
     TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE,
     ALLOW_OVERWRITE, STALE_AFTER_MINUTES, NOTES
 ) VALUES (
-    s.JOB_NAME, s.DATASET, s.SOURCE_STAGE, s.SOURCE_FOLDER, 'PRD_RAW.CORE_BANKING.CSV_FF', '.*[.]csv', '_SUCCESS.json',
+    s.JOB_NAME, s.DATASET, s.SOURCE_STAGE, s.SOURCE_FOLDER, 'PRD_RAW.CORE_BANKING.CSV_FF', s.FILE_PATTERN, '_SUCCESS.json',
     s.TARGET_DATABASE, s.TARGET_SCHEMA, s.TARGET_TABLE,
     s.ALLOW_OVERWRITE, s.STALE_AFTER_MINUTES, s.NOTES
 );
