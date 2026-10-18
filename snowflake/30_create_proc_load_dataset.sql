@@ -13,12 +13,15 @@ USE SCHEMA OPS;
 
 -- P_SNAPSHOT_DATE: the business date to load, i.e. the folder snapshot_date=YYYY-MM-DD. Always required,
 --   and no offset is applied here: the task subtracts the day offset before it calls this procedure.
+-- P_MONITOR_RUN_ID: set by the monitor (OPS.MONITOR_LOG.RUN_ID) so the attempt is linked to its monitor run;
+--   NULL for runs started by the load task or by hand.
 -- P_OVERWRITE = TRUE (manual only, and only if the job has ALLOW_OVERWRITE): delete the date's rows
 --   and load its files again in one transaction (a failed load restores the old rows).
 CREATE OR REPLACE PROCEDURE LOAD_DATASET(
     P_JOB_NAME      VARCHAR,
     P_SNAPSHOT_DATE DATE,
-    P_OVERWRITE     BOOLEAN DEFAULT FALSE
+    P_OVERWRITE     BOOLEAN DEFAULT FALSE,
+    P_MONITOR_RUN_ID NUMBER DEFAULT NULL
 )
 RETURNS VARCHAR
 LANGUAGE SQL
@@ -123,8 +126,8 @@ BEGIN
     -- 4) Register this attempt right away as PENDING (ATTEMPT_NO 1 = first run of this date)
     SELECT COUNT(*) + 1 INTO :v_seq FROM PRD_RAW.OPS.LOAD_LOG
         WHERE JOB_ID = :v_job_id AND SNAPSHOT_DATE = :v_snap;
-    INSERT INTO PRD_RAW.OPS.LOAD_LOG (JOB_ID, DATASET, SNAPSHOT_DATE, ATTEMPT_NO, STATUS, ROWS_LOADED, MESSAGE, BATCH_ID)
-        VALUES (:v_job_id, :v_dataset, :v_snap, :v_seq, 'PENDING', 0, 'started', :v_batch);
+    INSERT INTO PRD_RAW.OPS.LOAD_LOG (JOB_ID, MONITOR_RUN_ID, DATASET, SNAPSHOT_DATE, ATTEMPT_NO, STATUS, ROWS_LOADED, MESSAGE, BATCH_ID)
+        VALUES (:v_job_id, :P_MONITOR_RUN_ID, :v_dataset, :v_snap, :v_seq, 'PENDING', 0, 'started', :v_batch);
 
     -- 5) Overwrite requested but not allowed for this job: permanent error, nothing is touched
     IF (:P_OVERWRITE AND NOT :v_allow_ow) THEN

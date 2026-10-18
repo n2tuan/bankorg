@@ -139,7 +139,7 @@ BEGIN
             -- cursor fields cannot be used as bind variables in CALL: copy them to variables first
             v_job_name := rec.JOB_NAME;
             v_job_date := rec.SNAP;
-            CALL PRD_RAW.OPS.LOAD_DATASET(:v_job_name, :v_job_date, FALSE) INTO :v_res;
+            CALL PRD_RAW.OPS.LOAD_DATASET(:v_job_name, :v_job_date, FALSE, :v_run_id) INTO :v_res;
             IF (STARTSWITH(v_res, 'OK')) THEN
                 v_ok := v_ok + 1;
                 v_in_a_row := 0;

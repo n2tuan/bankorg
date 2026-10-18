@@ -1,8 +1,8 @@
 -- 13_create_raw_ops_job_config_and_log.sql
 -- Operational tables in PRD_RAW.OPS (not source data):
 --   1) LOAD_JOB_CONFIG: one row per load job, read by the load procedure and the monitor
---   2) LOAD_LOG: one row per job run, written by the load procedure
---   3) MONITOR_LOG: one row per monitor run, written by the monitor procedure
+--   2) MONITOR_LOG: one row per monitor run, written by the monitor procedure
+--   3) LOAD_LOG: one row per job run, written by the load procedure (created last: it points to the two tables above)
 
 USE ROLE SYSADMIN;
 USE DATABASE PRD_RAW;
@@ -68,32 +68,7 @@ WHEN NOT MATCHED THEN INSERT (
     s.ALLOW_OVERWRITE, s.STALE_AFTER_MINUTES, s.NOTES
 );
 
--- 2) Run log -----------------------------------------------------------------
--- One row per load procedure run (also for SKIPPED and ERROR runs). The procedure inserts the row as
--- PENDING when it starts, sets RUNNING when it begins loading, then updates it to OK / SKIPPED / ERROR.
-CREATE OR REPLACE TABLE LOAD_LOG (
-    LOG_ID          NUMBER AUTOINCREMENT,
-    JOB_ID          NUMBER NOT NULL COMMENT 'Job that produced this run, FK to LOAD_JOB_CONFIG.JOB_ID',
-    DATASET         VARCHAR        COMMENT 'Feed name, e.g. branches / customers / accounts / transactions',
-    SNAPSHOT_DATE   DATE           COMMENT 'Business date that was loaded',
-    ATTEMPT_NO      NUMBER         COMMENT 'Attempt number for this DATASET + SNAPSHOT_DATE: 1 = first run, 2+ = later runs (retries, manual reruns)',
-    STATUS          VARCHAR        COMMENT 'PENDING (started) / RUNNING (loading) / OK / SKIPPED / ERROR',
-    ROWS_LOADED     NUMBER         COMMENT 'Rows loaded by COPY INTO, 0 when skipped or failed',
-    MESSAGE         VARCHAR        COMMENT 'Result text or error message',
-    ERROR_CODE      NUMBER         COMMENT 'SQLCODE of the failure, NULL when OK or SKIPPED',
-    IS_RETRYABLE    BOOLEAN        COMMENT 'TRUE = the monitor may retry (missing marker, transient error); FALSE = needs a fix first; NULL when OK',
-    BATCH_ID        VARCHAR        COMMENT 'Same value as RAW _BATCH_ID, NULL when nothing was loaded',
-    LOGGED_AT       TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT 'When the attempt started (row inserted)',
-    FINISHED_AT     TIMESTAMP_LTZ COMMENT 'When the attempt ended, NULL while PENDING / RUNNING',
-    SQL_TEXT        VARCHAR        COMMENT 'Generated DELETE (overwrite only) and COPY INTO statements of this attempt',
-    ALERTED_AT      TIMESTAMP_LTZ COMMENT 'Set by the monitor when it alerted about this row (permanent error or gave up), so it alerts once',
-    -- keys are informational only, Snowflake does not enforce them
-    CONSTRAINT PK_LOAD_LOG PRIMARY KEY (LOG_ID),
-    CONSTRAINT FK_LOAD_LOG_JOB FOREIGN KEY (JOB_ID) REFERENCES LOAD_JOB_CONFIG (JOB_ID)
-)
-COMMENT = 'Load job run log, one row per procedure run, status updated as the run progresses';
-
--- 3) Monitor run log ---------------------------------------------------------
+-- 2) Monitor run log ---------------------------------------------------------
 -- One row per run of the monitor procedure (OPS.MONITOR_LOAD_JOBS): what it checked, retried and alerted.
 CREATE OR REPLACE TABLE MONITOR_LOG (
     RUN_ID            NUMBER AUTOINCREMENT COMMENT 'Monitor run number',
@@ -113,3 +88,30 @@ CREATE OR REPLACE TABLE MONITOR_LOG (
     CONSTRAINT PK_MONITOR_LOG PRIMARY KEY (RUN_ID)  -- informational only, Snowflake does not enforce it
 )
 COMMENT = 'Monitor run log, one row per run of MONITOR_LOAD_JOBS';
+
+-- 3) Run log -----------------------------------------------------------------
+-- One row per load procedure run (also for SKIPPED and ERROR runs). The procedure inserts the row as
+-- PENDING when it starts, sets RUNNING when it begins loading, then updates it to OK / SKIPPED / ERROR.
+CREATE OR REPLACE TABLE LOAD_LOG (
+    LOG_ID          NUMBER AUTOINCREMENT,
+    JOB_ID          NUMBER NOT NULL COMMENT 'Job that produced this run, FK to LOAD_JOB_CONFIG.JOB_ID',
+    MONITOR_RUN_ID  NUMBER         COMMENT 'Monitor run that started this attempt, FK to MONITOR_LOG.RUN_ID; NULL = started by the load task or by hand',
+    DATASET         VARCHAR        COMMENT 'Feed name, e.g. branches / customers / accounts / transactions',
+    SNAPSHOT_DATE   DATE           COMMENT 'Business date that was loaded',
+    ATTEMPT_NO      NUMBER         COMMENT 'Attempt number for this DATASET + SNAPSHOT_DATE: 1 = first run, 2+ = later runs (retries, manual reruns)',
+    STATUS          VARCHAR        COMMENT 'PENDING (started) / RUNNING (loading) / OK / SKIPPED / ERROR',
+    ROWS_LOADED     NUMBER         COMMENT 'Rows loaded by COPY INTO, 0 when skipped or failed',
+    MESSAGE         VARCHAR        COMMENT 'Result text or error message',
+    ERROR_CODE      NUMBER         COMMENT 'SQLCODE of the failure, NULL when OK or SKIPPED',
+    IS_RETRYABLE    BOOLEAN        COMMENT 'TRUE = the monitor may retry (missing marker, transient error); FALSE = needs a fix first; NULL when OK',
+    BATCH_ID        VARCHAR        COMMENT 'Same value as RAW _BATCH_ID, NULL when nothing was loaded',
+    LOGGED_AT       TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT 'When the attempt started (row inserted)',
+    FINISHED_AT     TIMESTAMP_LTZ COMMENT 'When the attempt ended, NULL while PENDING / RUNNING',
+    SQL_TEXT        VARCHAR        COMMENT 'Generated DELETE (overwrite only) and COPY INTO statements of this attempt',
+    ALERTED_AT      TIMESTAMP_LTZ COMMENT 'Set by the monitor when it alerted about this row (permanent error or gave up), so it alerts once',
+    -- keys are informational only, Snowflake does not enforce them
+    CONSTRAINT PK_LOAD_LOG PRIMARY KEY (LOG_ID),
+    CONSTRAINT FK_LOAD_LOG_JOB FOREIGN KEY (JOB_ID) REFERENCES LOAD_JOB_CONFIG (JOB_ID),
+    CONSTRAINT FK_LOAD_LOG_MONITOR FOREIGN KEY (MONITOR_RUN_ID) REFERENCES MONITOR_LOG (RUN_ID)
+)
+COMMENT = 'Load job run log, one row per procedure run, status updated as the run progresses';
