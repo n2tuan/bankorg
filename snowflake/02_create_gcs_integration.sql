@@ -24,18 +24,19 @@ GRANT USAGE ON INTEGRATION GCS_RAW_INT TO ROLE SYSADMIN;
 -- xxxx@gcpuscentral1-1234.iam.gserviceaccount.com).
 DESC STORAGE INTEGRATION GCS_RAW_INT;
 
--- 3) GCP side (do this in the Google Cloud console or gcloud, NOT in Snowflake)
---    a. Create a custom IAM role "snowflake_gcs_reader" with permissions:
---         storage.buckets.get
---         storage.objects.get
---         storage.objects.list
---    b. Bucket > Permissions > Grant access:
---         principal = STORAGE_GCP_SERVICE_ACCOUNT from step 2
---         role      = snowflake_gcs_reader
---    Example with gcloud:
+-- 3) GCP side (run in a terminal with gcloud logged in to project "bankorg",
+--    NOT in Snowflake). Use the STORAGE_GCP_SERVICE_ACCOUNT value from step 2.
+--    a. Create a custom IAM role with read-only bucket permissions:
+--       gcloud iam roles create snowflake_gcs_reader \
+--         --project=bankorg \
+--         --title="Snowflake GCS Reader" \
+--         --permissions=storage.buckets.get,storage.objects.get,storage.objects.list
+--    b. Grant the role to Snowflake's service account on the bucket:
 --       gcloud storage buckets add-iam-policy-binding gs://bankorg-prd-raw-landing \
 --         --member="serviceAccount:<STORAGE_GCP_SERVICE_ACCOUNT>" \
 --         --role="projects/bankorg/roles/snowflake_gcs_reader"
+--    (Console alternative: IAM > Roles > Create role, then Bucket > Permissions >
+--    Grant access.)
 --    The Snowflake and GCS region do not have to match, but keep them close to
 --    avoid cross-region egress cost.
 
