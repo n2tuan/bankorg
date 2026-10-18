@@ -3,7 +3,7 @@
 -- Everything job-specific (stage, folder, file format, target table, stale limit, overwrite rule)
 -- is read from OPS.LOAD_JOB_CONFIG, so a new feed is a new config row, not a new procedure.
 --
--- Steps: read config -> overlap guard -> PENDING log row -> marker check -> RUNNING -> compare
+-- Steps: read config -> already-loaded exit -> overlap guard -> PENDING log row -> marker check -> RUNNING -> compare
 -- marker with CSV -> build and log the SQL -> (overwrite: delete the date) -> COPY INTO -> OK.
 -- Errors are logged to OPS.LOAD_LOG and raised, so the task run shows as FAILED.
 
@@ -52,6 +52,7 @@ DECLARE
     v_batch      VARCHAR;
     v_seq        NUMBER DEFAULT 1;
     v_active     NUMBER DEFAULT 0;
+    v_done       NUMBER DEFAULT 0;
     v_ready      NUMBER DEFAULT 1;
     -- target table layout
     v_cols       VARCHAR;
@@ -99,6 +100,16 @@ BEGIN
     v_date  := TO_VARCHAR(:v_snap, 'YYYY-MM-DD');
     v_path  := v_stage || '/' || v_folder || '/snapshot_date=' || v_date || '/';
     v_batch := v_dataset || '_' || v_date || '_' || TO_VARCHAR(CURRENT_TIMESTAMP(), 'YYYYMMDDHH24MISS');
+
+    -- 2b) Already loaded (an OK row exists) and no overwrite requested: return at once, no log row, no error.
+    --     A corrected file for an already loaded date needs P_OVERWRITE = TRUE.
+    IF (NOT :P_OVERWRITE) THEN
+        SELECT COUNT(*) INTO :v_done FROM PRD_RAW.OPS.LOAD_LOG
+            WHERE JOB_ID = :v_job_id AND SNAPSHOT_DATE = :v_snap AND STATUS = 'OK';
+        IF (v_done > 0) THEN
+            RETURN 'SKIPPED: ' || P_JOB_NAME || ' ' || v_date || ' is already loaded';
+        END IF;
+    END IF;
 
     -- 3) Another run of this job and date still in progress (younger than the stale limit): do nothing
     SELECT COUNT(*) INTO :v_active FROM PRD_RAW.OPS.LOAD_LOG
