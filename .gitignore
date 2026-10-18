@@ -16,3 +16,6 @@ profiles.yml
 # misc
 .user.yml
 .DS_Store
+
+# generated daily feeds + generator state
+data/generated/
