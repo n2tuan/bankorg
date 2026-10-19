@@ -5,7 +5,7 @@ Stateful and deterministic: day D evolves the state saved for the latest earlier
 re-running the same date gives the same files (idempotent) and a rerun after a
 backfill of earlier days stays consistent.
 
-Output (mirrors the GCS layout in snowflake/22_create_gcs_integration.sql):
+Output (mirrors the GCS layout in snowflake/15_create_gcs_integration.sql):
   <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/<dataset>_YYYYMMDD.csv
   <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/_SUCCESS.json  (per-dataset readiness marker)
 Upload the CSV first and its _SUCCESS.json last; each dataset can be uploaded and loaded on its own.

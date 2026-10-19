@@ -22,7 +22,21 @@ Status: only `stg_core_banking__branches` is implemented. The customers, account
 
 ## Snowflake scripts
 
-The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order: the GitHub integration (`00`), the dbt role, warehouse and key-pair service user (`01`), the GCS storage integration, CSV file format and external stage (`02`), and the RAW database and tables in `PRD_RAW.CORE_BANKING` (`11`-`15`). The dbt project does not create RAW tables.
+The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
+
+| Script | Creates |
+|---|---|
+| `00` | GitHub integration (secret, API integration, Git repository object in `PRD_PLATFORM`) |
+| `11` | `PRD_RAW` database and its schemas |
+| `12` | Landing tables in `PRD_RAW.CORE_BANKING` and the `TRANSACTIONS` stream |
+| `13` | Job config, load log and monitor log in `PRD_RAW.OPS` |
+| `14` | `DBT_ROLE`, `DBT_WH`, the key-pair service user `DBT_USER` and the grants on RAW |
+| `15` | GCS storage integration, CSV and JSON file formats and the external stage |
+| `16` | Load procedure `OPS.LOAD_DATASET` |
+| `17` | Monitor procedure `OPS.MONITOR_LOAD_JOBS` |
+| `18` | `LOAD_WH`, the daily load tasks and the monitor task |
+
+Script `15` also needs a step outside Snowflake (granting the Snowflake service account read access on the bucket with `gcloud`); it is described in the script. The dbt project does not create RAW tables.
 
 ## Sample data
 

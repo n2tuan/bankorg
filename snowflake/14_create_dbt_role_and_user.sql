@@ -1,4 +1,4 @@
--- 21_create_dbt_role_and_user.sql
+-- 14_create_dbt_role_and_user.sql
 -- Service user for dbt, authenticated with a key pair (no password).
 -- Run once as ACCOUNTADMIN, after the RAW database and schemas exist (11_create_raw_db.sql).
 
