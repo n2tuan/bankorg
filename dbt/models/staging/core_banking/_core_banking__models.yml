@@ -3,6 +3,10 @@ version: 2
 models:
   - name: stg_core_banking__branches
     description: Latest daily snapshot of branches, cleaned and deduplicated per branch_code.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "close_date is null or close_date >= open_date"
     columns:
       - name: branch_code
         description: Upper-cased, trimmed business key of the branch.
@@ -15,3 +19,318 @@ models:
           - accepted_values:
               arguments:
                 values: ["ACTIVE", "CLOSED"]
+      - name: open_date
+        description: Opening date.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: BRANCHES
+      - name: close_date
+        description: Closing date; empty while open.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: BRANCHES
+      - name: row_hash
+        description: Hash of the tracked business attributes; the SCD2 snapshot opens a new version when it changes.
+        data_tests:
+          - not_null
+
+  - name: stg_core_banking__customers
+    description: >
+      Latest daily snapshot of customers, typed, cleaned and deduplicated per customer_id.
+      Input of the customers SCD2 snapshot (see ADR 0001).
+    columns:
+      - name: customer_id
+        description: Upper-cased, trimmed business key of the customer.
+        data_tests:
+          - unique
+          - not_null
+      - name: branch_code
+        description: Home branch of the customer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_core_banking__branches')
+                field: branch_code
+      - name: date_of_birth
+        description: Date of birth.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: CUSTOMERS
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between '1900-01-01' and current_date()"
+      - name: open_date
+        description: Relationship start date.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: CUSTOMERS
+      - name: segment
+        description: Customer segment.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["RETAIL", "PREMIUM", "SME", "PRIVATE"]
+      - name: kyc_status
+        description: KYC status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["VERIFIED", "PENDING", "EXPIRED"]
+      - name: customer_status
+        description: Customer status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ACTIVE", "DORMANT", "CLOSED"]
+      - name: row_hash
+        description: Hash of the tracked business attributes; the SCD2 snapshot opens a new version when it changes.
+        data_tests:
+          - not_null
+
+  - name: stg_core_banking__accounts
+    description: >
+      Latest daily snapshot of accounts, typed, cleaned and deduplicated per account_id.
+      Input of the accounts SCD2 snapshot (see ADR 0001).
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "close_date is null or close_date >= open_date"
+    columns:
+      - name: account_id
+        description: Upper-cased, trimmed business key of the account.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Owner of the account.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_core_banking__customers')
+                field: customer_id
+      - name: branch_code
+        description: Branch the account belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_core_banking__branches')
+                field: branch_code
+      - name: account_type
+        description: Account type.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["SAVINGS", "CHECKING", "LOAN", "CREDIT_CARD"]
+      - name: account_status
+        description: Account status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ACTIVE", "DORMANT", "FROZEN", "CLOSED"]
+      - name: currency
+        description: Currency code.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["VND", "USD"]
+      - name: current_balance
+        description: Balance on the snapshot date. Not part of row_hash, it changes daily.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: ACCOUNTS
+      - name: credit_limit
+        description: Credit limit; empty when none.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: ACCOUNTS
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+      - name: interest_rate
+        description: Interest rate as a fraction (0.045 = 4.5%); empty when none.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: ACCOUNTS
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between 0 and 1"
+      - name: open_date
+        description: Opening date.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: ACCOUNTS
+      - name: close_date
+        description: Closing date; empty while open.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: ACCOUNTS
+      - name: row_hash
+        description: Hash of the tracked business attributes (balance excluded); the SCD2 snapshot opens a new version when it changes.
+        data_tests:
+          - not_null
+
+  - name: stg_core_banking__transactions
+    description: >
+      Typed change events of transactions (CDC), one row per event. History is kept;
+      the latest event of each transaction is flagged with is_latest_event.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, change_ts, change_seq]
+    columns:
+      - name: transaction_id
+        description: Upper-cased, trimmed business key of the transaction.
+        data_tests:
+          - not_null
+      - name: account_id
+        description: Account of the transaction.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_core_banking__accounts')
+                field: account_id
+              config:
+                severity: warn
+      - name: amount
+        description: Transaction amount.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: TRANSACTIONS
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+      - name: transaction_ts
+        description: When the transaction happened at the source.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: TRANSACTIONS
+      - name: transaction_type
+        description: Transaction type.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
+      - name: transaction_status
+        description: Transaction status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["PENDING", "POSTED", "REVERSED", "FAILED"]
+      - name: channel
+        description: Channel of the transaction.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ATM", "BRANCH", "ONLINE", "MOBILE"]
+      - name: change_type
+        description: Type of change event (I = insert, U = update, D = delete).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["I", "U", "D"]
+      - name: change_ts
+        description: When the change was made at the source.
+        data_tests:
+          - not_null
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: TRANSACTIONS
+      - name: change_seq
+        description: Source sequence number, orders events with the same change_ts.
+        data_tests:
+          - cast_not_lost:
+              arguments:
+                source_name: core_banking
+                source_table: TRANSACTIONS
+      - name: is_latest_event
+        description: True for the most recent event of the transaction (highest change_ts, then change_seq).
+
+unit_tests:
+  - name: customers_latest_snapshot_wins
+    description: Only the latest snapshot date is kept; an older version of the same customer is dropped.
+    model: stg_core_banking__customers
+    given:
+      - input: source('core_banking', 'CUSTOMERS')
+        rows:
+          - {customer_id: CUS1, city: Old City, _snapshot_date: 2026-10-18, _loaded_at: 2026-10-18 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: New City, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b2, _source_file: f2.csv, _file_row_number: 1}
+    expect:
+      rows:
+        - {customer_id: CUS1, city: New City, snapshot_date: 2026-10-19}
+
+  - name: customers_duplicate_load_keeps_one_row
+    description: The same snapshot loaded twice (for example after an overwrite) keeps the row of the latest load.
+    model: stg_core_banking__customers
+    given:
+      - input: source('core_banking', 'CUSTOMERS')
+        rows:
+          - {customer_id: CUS1, city: First Load, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: Second Load, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 06:00:00, _batch_id: b2, _source_file: f1.csv, _file_row_number: 1}
+    expect:
+      rows:
+        - {customer_id: CUS1, city: Second Load}
+
+  - name: accounts_cleans_and_types_values
+    description: Keys are trimmed and upper-cased, numbers are typed, a bad or empty value becomes NULL instead of failing.
+    model: stg_core_banking__accounts
+    given:
+      - input: source('core_banking', 'ACCOUNTS')
+        rows:
+          - {account_id: " acc1 ", current_balance: " 100.50 ", credit_limit: , interest_rate: "0.0450", _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {account_id: ACC2, current_balance: abc, credit_limit: "50000000", interest_rate: , _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 2}
+    expect:
+      rows:
+        - {account_id: ACC1, current_balance: 100.50, credit_limit: , interest_rate: 0.0450}
+        - {account_id: ACC2, current_balance: , credit_limit: 50000000, interest_rate: }
+
+  - name: transactions_duplicate_event_keeps_one_row
+    description: An event delivered twice (same transaction_id, change_ts, change_seq) keeps one row.
+    model: stg_core_banking__transactions
+    given:
+      - input: source('core_banking', 'TRANSACTIONS')
+        rows:
+          - {transaction_id: TXN1, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {transaction_id: TXN1, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 12:00:00, _batch_id: b2, _source_file: f2.csv, _file_row_number: 1}
+    expect:
+      rows:
+        - {transaction_id: TXN1, change_seq: 1, is_latest_event: true}
+
+  - name: transactions_flags_latest_event
+    description: The event with the highest change_ts (then change_seq) is the latest; earlier events are kept but not flagged.
+    model: stg_core_banking__transactions
+    given:
+      - input: source('core_banking', 'TRANSACTIONS')
+        rows:
+          - {transaction_id: TXN1, transaction_status: PENDING, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {transaction_id: TXN1, transaction_status: POSTED, change_type: U, change_ts: 2026-10-19 10:00:00, change_seq: 2, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 2}
+    expect:
+      rows:
+        - {transaction_id: TXN1, transaction_status: PENDING, change_seq: 1, is_latest_event: false}
+        - {transaction_id: TXN1, transaction_status: POSTED, change_seq: 2, is_latest_event: true}

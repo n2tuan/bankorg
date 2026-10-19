@@ -1,4 +1,4 @@
--- Latest daily snapshot of branches, typed and cleaned.
+-- Latest daily snapshot of branches, typed and cleaned, with a row_hash for the SCD2 snapshot.
 -- Idempotent: re-running the same batch yields the same result
 -- (dedup per branch_code, latest _LOADED_AT wins, deterministic tie-break).
 with source as (
@@ -46,6 +46,19 @@ deduped as (
         order by _loaded_at desc, _batch_id desc, _source_file desc, _file_row_number desc
     ) = 1
 
+),
+
+hashed as (
+
+    select
+        *,
+        -- Tracked attributes for SCD2 (ADR 0001); a change in any of them opens a new version
+        {{ dbt_utils.generate_surrogate_key([
+            'branch_name', 'region', 'city', 'province', 'address_line',
+            'branch_type', 'branch_status', 'open_date', 'close_date'
+        ]) }} as row_hash
+    from deduped
+
 )
 
-select * from deduped
+select * from hashed

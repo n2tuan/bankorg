@@ -19,7 +19,8 @@ models:
     staging:
       core_banking:
         +materialized: view
-        +schema: STAGING
+        +database: PRD_STAGING
+        +schema: CORE_BANKING
     marts:
       core:
         +materialized: table

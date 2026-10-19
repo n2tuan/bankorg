@@ -45,8 +45,38 @@ sources:
           - name: _BATCH_ID
             description: Identifier of the load batch.
       - name: CUSTOMERS
-        description: Daily full snapshot of customers (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
+        description: Daily full snapshot of customers (append-only, keyed by _SNAPSHOT_DATE).
         columns:
+          - name: CUSTOMER_ID
+            description: Business key of the customer.
+          - name: FIRST_NAME
+            description: First name.
+          - name: LAST_NAME
+            description: Last name.
+          - name: DATE_OF_BIRTH
+            description: Date of birth as text.
+          - name: NATIONAL_ID
+            description: National ID number (PII).
+          - name: EMAIL
+            description: Email address (PII).
+          - name: PHONE
+            description: Phone number (PII).
+          - name: ADDRESS_LINE
+            description: Street address.
+          - name: CITY
+            description: City.
+          - name: PROVINCE
+            description: Province.
+          - name: BRANCH_CODE
+            description: Home branch of the customer.
+          - name: SEGMENT
+            description: Customer segment, e.g. RETAIL / PREMIUM / SME / PRIVATE.
+          - name: KYC_STATUS
+            description: KYC status, e.g. VERIFIED / PENDING / EXPIRED.
+          - name: CUSTOMER_STATUS
+            description: Customer status, e.g. ACTIVE / DORMANT / CLOSED.
+          - name: OPEN_DATE
+            description: Relationship start date as text.
           - name: _SNAPSHOT_DATE
             description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
@@ -58,8 +88,32 @@ sources:
           - name: _BATCH_ID
             description: Identifier of the load batch.
       - name: ACCOUNTS
-        description: Daily full snapshot of accounts (append-only, keyed by _SNAPSHOT_DATE). Columns to be documented when the staging model is built.
+        description: Daily full snapshot of accounts (append-only, keyed by _SNAPSHOT_DATE).
         columns:
+          - name: ACCOUNT_ID
+            description: Business key of the account.
+          - name: CUSTOMER_ID
+            description: Owner, links to CUSTOMERS.CUSTOMER_ID.
+          - name: ACCOUNT_NUMBER
+            description: Account number.
+          - name: ACCOUNT_TYPE
+            description: Account type, e.g. SAVINGS / CHECKING / LOAN / CREDIT_CARD.
+          - name: ACCOUNT_STATUS
+            description: Account status, e.g. ACTIVE / DORMANT / FROZEN / CLOSED.
+          - name: CURRENCY
+            description: Currency code.
+          - name: CURRENT_BALANCE
+            description: Balance on the snapshot date as text.
+          - name: CREDIT_LIMIT
+            description: Credit limit as text; empty when none.
+          - name: INTEREST_RATE
+            description: Interest rate as text; empty when none.
+          - name: BRANCH_CODE
+            description: Branch the account belongs to; can differ from the customer's home branch.
+          - name: OPEN_DATE
+            description: Opening date as text.
+          - name: CLOSE_DATE
+            description: Closing date as text; empty while open.
           - name: _SNAPSHOT_DATE
             description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
@@ -71,14 +125,36 @@ sources:
           - name: _BATCH_ID
             description: Identifier of the load batch.
       - name: TRANSACTIONS
-        description: CDC change events for transactions (append-only).
+        description: CDC change events for transactions (append-only, one row per event).
         columns:
+          - name: TRANSACTION_ID
+            description: Business key of the transaction.
+          - name: ACCOUNT_ID
+            description: Links to ACCOUNTS.ACCOUNT_ID.
+          - name: TRANSACTION_TYPE
+            description: Type, e.g. DEPOSIT / WITHDRAWAL / TRANSFER_IN / TRANSFER_OUT / FEE / INTEREST.
+          - name: AMOUNT
+            description: Amount as text.
+          - name: CURRENCY
+            description: Currency code.
+          - name: TRANSACTION_TS
+            description: When the transaction happened at the source, as text.
+          - name: CHANNEL
+            description: Channel, e.g. ATM / BRANCH / ONLINE / MOBILE.
+          - name: TRANSACTION_STATUS
+            description: Status, e.g. PENDING / POSTED / REVERSED / FAILED.
+          - name: COUNTERPARTY_ACCOUNT
+            description: Counterparty account number; empty when none.
+          - name: DESCRIPTION
+            description: Free-text description.
           - name: CHANGE_TYPE
-            description: Type of change event.
+            description: "Type of change event: I = insert, U = update, D = delete."
           - name: CHANGE_TS
-            description: Timestamp of the change at the source.
+            description: When the change was made at the source, as text.
           - name: CHANGE_SEQ
-            description: Ordering sequence of change events.
+            description: Source sequence number, orders events with the same CHANGE_TS.
+          - name: _SNAPSHOT_DATE
+            description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE
             description: Name of the file this row was loaded from.
           - name: _FILE_ROW_NUMBER
