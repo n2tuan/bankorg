@@ -1,3 +1,6 @@
+-- 00_create_github_integration.sql
+-- Connects Snowflake to the GitHub repository (secret, API integration, Git repository object).
+
 
 -- 1) Database + schema
 USE ROLE SYSADMIN;
@@ -5,7 +8,7 @@ CREATE DATABASE IF NOT EXISTS PRD_PLATFORM;
 CREATE SCHEMA IF NOT EXISTS PRD_PLATFORM.SECRETS;
 CREATE SCHEMA IF NOT EXISTS PRD_PLATFORM.GIT;
 
--- 2) Secret GitHub token 
+-- 2) Secret GitHub token
 CREATE OR REPLACE SECRET PRD_PLATFORM.SECRETS.GITHUB_SECRET
   TYPE = PASSWORD
   USERNAME = 'n2tuan'

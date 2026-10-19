@@ -1,3 +1,7 @@
+-- 11_create_raw_db.sql
+-- RAW database and schemas, plus read access for DBT_ROLE.
+-- Run after 02_create_role_and_user.sql (it creates DBT_ROLE).
+
 USE ROLE SYSADMIN;
 
 CREATE DATABASE IF NOT EXISTS PRD_RAW;
@@ -7,3 +11,14 @@ CREATE SCHEMA IF NOT EXISTS PRD_RAW.PAYMENTS;
 
 -- Operational metadata (job run log), kept apart from the source-mirroring schemas
 CREATE SCHEMA IF NOT EXISTS PRD_RAW.OPS;
+
+-- Read access to RAW ---------------------------------------------------------
+GRANT USAGE ON DATABASE PRD_RAW TO ROLE DBT_ROLE;
+GRANT USAGE ON SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
+GRANT SELECT ON ALL TABLES IN SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA PRD_RAW.CORE_BANKING TO ROLE DBT_ROLE;
+
+-- Read access to the load log (OPS), e.g. for freshness checks
+GRANT USAGE ON SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;
+GRANT SELECT ON ALL TABLES IN SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA PRD_RAW.OPS TO ROLE DBT_ROLE;

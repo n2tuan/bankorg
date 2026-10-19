@@ -1,4 +1,4 @@
--- 16_create_proc_load_dataset.sql
+-- 14_create_proc_load_dataset.sql
 -- Generic load procedure for all RAW feeds: OPS.LOAD_DATASET(job_name, snapshot_date, overwrite).
 -- Everything job-specific (stage, folder, file format, target table, stale limit, overwrite rule)
 -- is read from OPS.LOAD_JOB_CONFIG, so a new feed is a new config row, not a new procedure.
@@ -284,7 +284,7 @@ EXCEPTION
 END;
 $$;
 
--- Usage (the tasks are created in script 18) -------------------------------
+-- Usage (the tasks are created in script 17) -------------------------------
 --   Load one snapshot date (initial load, backfill, rerun):   CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE);
 --   Replace a date (job needs ALLOW_OVERWRITE = TRUE):        CALL OPS.LOAD_DATASET('LOAD_BRANCHES', '2026-10-18'::DATE, TRUE);
 --   Check:  SELECT * FROM OPS.LOAD_LOG ORDER BY LOG_ID DESC;

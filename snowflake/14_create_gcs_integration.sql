@@ -1,4 +1,4 @@
--- 15_create_gcs_integration.sql
+-- 14_create_gcs_integration.sql
 -- Connect Snowflake to the GCS bucket that holds the daily raw CSV feeds.
 -- Uses a STORAGE INTEGRATION: Snowflake gets its own GCP service account and no
 -- key or secret is stored anywhere (nothing sensitive in this file).

@@ -1,11 +1,11 @@
--- 18_create_raw_tasks.sql
+-- 16_create_raw_tasks.sql
 -- The tasks of the RAW layer, on their own warehouse LOAD_WH:
 --   1) the warehouse
---   2) one daily load task per feed, each calling the generic procedure OPS.LOAD_DATASET (script 16);
+--   2) one daily load task per feed, each calling the generic procedure OPS.LOAD_DATASET (script 15);
 --      each task passes the snapshot date to load: yesterday in Vietnam time (today - 1 day, set in the CALL);
 --      all other settings come from OPS.LOAD_JOB_CONFIG
---   3) the monitor task, which runs OPS.MONITOR_LOAD_JOBS (script 17): retries failed loads and alerts
--- Run order: 13 (config + log), 22 (stage + file formats), 30 and 31 (procedures), then this script.
+--   3) the monitor task, which runs OPS.MONITOR_LOAD_JOBS (script 16): retries failed loads and alerts
+-- Run order: 13 (config + log), 14 (stage + file formats), 15 and 16 (procedures), then this script.
 
 USE ROLE SYSADMIN;
 

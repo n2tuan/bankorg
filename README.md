@@ -27,16 +27,18 @@ The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
 | Script | Creates |
 |---|---|
 | `00` | GitHub integration (secret, API integration, Git repository object in `PRD_PLATFORM`) |
-| `11` | `PRD_RAW` database and its schemas |
+| `01` | Warehouse `DBT_WH` |
+| `02` | `DBT_ROLE` and the key-pair service user `DBT_USER` (not needed for loading; run before `11`) |
+| `11` | `PRD_RAW` database and its schemas, and read access to RAW for `DBT_ROLE` |
 | `12` | Landing tables in `PRD_RAW.CORE_BANKING` and the `TRANSACTIONS` stream |
 | `13` | Job config, load log and monitor log in `PRD_RAW.OPS` |
-| `14` | `DBT_ROLE`, `DBT_WH`, the key-pair service user `DBT_USER` and the grants on RAW |
-| `15` | GCS storage integration, CSV and JSON file formats and the external stage |
-| `16` | Load procedure `OPS.LOAD_DATASET` |
-| `17` | Monitor procedure `OPS.MONITOR_LOAD_JOBS` |
-| `18` | `LOAD_WH`, the daily load tasks and the monitor task |
+| `14` | GCS storage integration, CSV and JSON file formats and the external stage |
+| `15` | Load procedure `OPS.LOAD_DATASET` |
+| `16` | Monitor procedure `OPS.MONITOR_LOAD_JOBS` |
+| `17` | `LOAD_WH`, the daily load tasks and the monitor task |
+| `21` | `PRD_STAGING` database and its `CORE_BANKING` schema for the dbt staging models |
 
-Script `15` also needs a step outside Snowflake (granting the Snowflake service account read access on the bucket with `gcloud`); it is described in the script. The dbt project does not create RAW tables.
+Script `14` also needs a step outside Snowflake (granting the Snowflake service account read access on the bucket with `gcloud`); it is described in the script. The dbt project does not create RAW tables.
 
 ## Sample data
 

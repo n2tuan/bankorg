@@ -34,7 +34,7 @@ BUCKET="${BUCKET:-gs://bankorg-prd-raw-landing/core_banking}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ALL="branches customers accounts transactions"
 
-header_of() {  # expected CSV header = RAW source columns (see snowflake/12-15)
+header_of() {  # expected CSV header = RAW source columns (see snowflake/12)
   case "$1" in
     branches)     echo "BRANCH_CODE,BRANCH_NAME,REGION,CITY,PROVINCE,ADDRESS_LINE,BRANCH_TYPE,BRANCH_STATUS,OPEN_DATE,CLOSE_DATE" ;;
     customers)    echo "CUSTOMER_ID,FIRST_NAME,LAST_NAME,DATE_OF_BIRTH,NATIONAL_ID,EMAIL,PHONE,ADDRESS_LINE,CITY,PROVINCE,BRANCH_CODE,SEGMENT,KYC_STATUS,CUSTOMER_STATUS,OPEN_DATE" ;;

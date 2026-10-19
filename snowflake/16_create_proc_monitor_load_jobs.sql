@@ -1,7 +1,7 @@
--- 17_create_proc_monitor_load_jobs.sql
+-- 15_create_proc_monitor_load_jobs.sql
 -- Monitor for all RAW load jobs: OPS.MONITOR_LOAD_JOBS retries failed loads and alerts when a job needs a person.
--- Reads OPS.LOAD_JOB_CONFIG (rules per job) and OPS.LOAD_LOG (history), calls OPS.LOAD_DATASET (script 16).
--- Run order: 13, 15, 16, then this script. The task that runs it is created in script 18.
+-- Reads OPS.LOAD_JOB_CONFIG (rules per job) and OPS.LOAD_LOG (history), calls OPS.LOAD_DATASET (script 15).
+-- Run order: 13, 14, 15, then this script. The task that runs it is created in script 17.
 --
 -- For every enabled job and each snapshot date with log rows in the last RETRY_WINDOW_DAYS days, the state is
 -- (a date that has no log row at all is not looked at):
@@ -177,7 +177,7 @@ EXCEPTION
 END;
 $$;
 
--- Usage (the task is created in script 18) ---------------------------------------------
+-- Usage (the task is created in script 17) ---------------------------------------------
 --   CALL OPS.MONITOR_LOAD_JOBS();
 --   CALL OPS.MONITOR_LOAD_JOBS(10, 3, '<notification integration>', '<verified email>');
 --   Monitor history: SELECT * FROM OPS.MONITOR_LOG ORDER BY RUN_ID DESC;
