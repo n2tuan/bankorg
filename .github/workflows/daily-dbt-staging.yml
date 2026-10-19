@@ -1,12 +1,12 @@
-name: Daily dbt
+name: Daily dbt staging
 
 # Build and test the dbt staging models as each RAW load finishes.
-# The load tasks run at 05:00 Vietnam time, so this starts at 05:05 (22:05 UTC the day before).
+# The load tasks run at 05:00 Vietnam time, so this starts at 05:30 (22:30 UTC the day before).
 # One job per dataset: each waits for its own OK row in PRD_RAW.OPS.LOAD_LOG (up to about 2 hours, which
 # covers one monitor retry) and then builds that dataset only. The cross-table tests run once all four are done.
 on:
   schedule:
-    - cron: "5 22 * * *"
+    - cron: "30 22 * * *"
   workflow_dispatch:
     inputs:
       date:
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: daily-dbt
+  group: daily-dbt-staging
   cancel-in-progress: false
 
 env:
