@@ -1,0 +1,121 @@
+name: Daily dbt
+
+# Build and test the dbt staging models as each RAW load finishes.
+# The load tasks run at 05:00 Vietnam time, so this starts at 05:05 (22:05 UTC the day before).
+# One job per dataset: each waits for its own OK row in PRD_RAW.OPS.LOAD_LOG (up to about 2 hours, which
+# covers one monitor retry) and then builds that dataset only. The cross-table tests run once all four are done.
+on:
+  schedule:
+    - cron: "5 22 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Snapshot date YYYY-MM-DD (empty = yesterday in Vietnam time)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-dbt
+  cancel-in-progress: false
+
+env:
+  SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+  SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+  SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+  SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
+  SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+
+jobs:
+  staging:
+    name: staging ${{ matrix.dataset }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [branches, customers, accounts, transactions]
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r ../requirements.txt
+
+      - name: Snowflake key and profile
+        env:
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/dbt_key.p8"
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/dbt_key.p8"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/dbt_key.p8" >> "$GITHUB_ENV"
+          cp profiles.yml.example profiles.yml
+
+      - name: Snapshot date
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+        run: echo "SNAPSHOT_DATE=${INPUT_DATE:-$(TZ=Asia/Ho_Chi_Minh date -d yesterday +%F)}" >> "$GITHUB_ENV"
+
+      - run: dbt deps
+
+      - name: Wait for the RAW load of ${{ matrix.dataset }}
+        run: |
+          for attempt in $(seq 1 25); do
+            if dbt run-operation assert_dataset_loaded --target prod \
+                 --args "{dataset: ${{ matrix.dataset }}, snapshot_date: $SNAPSHOT_DATE}"; then
+              exit 0
+            fi
+            echo "attempt $attempt: not loaded yet, waiting 5 minutes"
+            sleep 300
+          done
+          echo "RAW ${{ matrix.dataset }} was not loaded for $SNAPSHOT_DATE in time" >&2
+          exit 1
+
+      # relationships tests join to other datasets, they run in the cross-table job; unit tests check code, not data
+      - name: Build staging ${{ matrix.dataset }}
+        run: >
+          dbt build --target prod
+          --select stg_core_banking__${{ matrix.dataset }}
+          --exclude "test_name:relationships"
+          --exclude-resource-type unit_test
+
+  cross-table-checks:
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r ../requirements.txt
+
+      - name: Snowflake key and profile
+        env:
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/dbt_key.p8"
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/dbt_key.p8"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/dbt_key.p8" >> "$GITHUB_ENV"
+          cp profiles.yml.example profiles.yml
+
+      - run: dbt deps
+
+      - name: Relationships tests
+        run: dbt test --target prod --select "test_name:relationships" --exclude-resource-type unit_test
+
+      - name: Source freshness
+        run: dbt source freshness --target prod
