@@ -18,7 +18,9 @@ USE DATABASE PRD_RAW;
 USE SCHEMA OPS;
 
 -- P_MAX_RETRIES_PER_RUN: at most this many retries per monitor run (retries run one after another).
--- P_STOP_AFTER_FAILURES: stop retrying after this many failures in a row (probably a shared cause).
+-- P_STOP_AFTER_FAILURES: stop the run after this many failed retries in a row (probably a shared cause).
+--   Counted within one run, over job + date pairs of any job; a success resets it. Pairs not tried
+--   stay in state RETRY for the next run.
 -- P_EMAIL_INTEGRATION / P_EMAIL_TO: notification integration and recipients for the alert digest;
 --   NULL = no email, the alerts are still marked in LOAD_LOG and shown in the return value.
 CREATE OR REPLACE PROCEDURE MONITOR_LOAD_JOBS(
