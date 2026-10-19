@@ -38,6 +38,8 @@ The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
 | `17` | `LOAD_WH`, the daily load tasks and the monitor task |
 | `21` | `PRD_STAGING` database and its `CORE_BANKING` schema for the dbt staging models |
 
+The scripts for the website's load-status chart (secure view, `WEB_WH`, `WEB_ROLE` and `WEB_USER`) are kept apart in [`snowflake/web_monitor/`](snowflake/web_monitor/).
+
 Script `14` also needs a step outside Snowflake (granting the Snowflake service account read access on the bucket with `gcloud`); it is described in the script. The dbt project does not create RAW tables.
 
 ## Sample data
