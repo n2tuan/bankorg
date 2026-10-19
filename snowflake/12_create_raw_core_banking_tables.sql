@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS (
     CHANGE_SEQ         VARCHAR        COMMENT 'Source sequence number, orders events with the same CHANGE_TS',
 
     -- load metadata
+    _SNAPSHOT_DATE     DATE           COMMENT 'Business date of the delta (snapshot_date= folder)',
     _SOURCE_FILE       VARCHAR        COMMENT 'METADATA$FILENAME',
     _FILE_ROW_NUMBER   NUMBER         COMMENT 'METADATA$FILE_ROW_NUMBER',
     _LOADED_AT         TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT 'Load time',
