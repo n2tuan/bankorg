@@ -42,6 +42,7 @@ DECLARE
     v_cand      NUMBER  DEFAULT 0;
     v_stopped   BOOLEAN DEFAULT FALSE;
     v_summary   VARCHAR;
+    v_states    VARCHAR;
     v_alerts    NUMBER  DEFAULT 0;
     v_digest    VARCHAR;
     v_tried     NUMBER  DEFAULT 0;
@@ -102,6 +103,14 @@ BEGIN
 
     SELECT COUNT(*), COUNT_IF(ACTION = 'RETRY') INTO :v_checked, :v_cand FROM PRD_RAW.OPS.MONITOR_STATE_TMP;
 
+    -- Which job + date is in which state (DONE only as a count), kept in MONITOR_LOG.MESSAGE because the state table is temporary
+    SELECT LISTAGG(t.TXT, '; ') WITHIN GROUP (ORDER BY t.ACTION) INTO :v_states
+        FROM (SELECT ACTION,
+                     ACTION || ' ' || COUNT(*)
+                     || IFF(ACTION = 'DONE', '',
+                            ' [' || LISTAGG('job ' || JOB_ID || ' ' || TO_VARCHAR(SNAP), ', ') WITHIN GROUP (ORDER BY JOB_ID, SNAP) || ']') AS TXT
+              FROM PRD_RAW.OPS.MONITOR_STATE_TMP GROUP BY ACTION) t;
+
     -- 3) Alert once for dates that need a person: permanent error, or retries used up
     SELECT COUNT(*),
            LISTAGG(JOB_NAME || ' ' || TO_VARCHAR(SNAP) || ' [' || ACTION || ']: ' || COALESCE(LAST_MESSAGE, 'no log row'),
@@ -157,7 +166,8 @@ BEGIN
     v_stopped := v_cand > v_tried;
     v_summary := 'abandoned closed: ' || v_abandoned || ', retried: ' || v_tried || ' (ok ' || v_ok || ', failed ' || v_failed
         || '), alerts: ' || v_alerts || ' (' || v_mail || ')'
-        || IFF(v_stopped, ', stopped early: ' || (v_cand - v_tried) || ' date(s) left for the next run', '');
+        || IFF(v_stopped, ', stopped early: ' || (v_cand - v_tried) || ' date(s) left for the next run', '')
+        || '. States at start: ' || COALESCE(v_states, 'none');
     UPDATE PRD_RAW.OPS.MONITOR_LOG
         SET STATUS = 'OK', FINISHED_AT = CURRENT_TIMESTAMP(), ABANDONED_CLOSED = :v_abandoned,
             DATES_CHECKED = :v_checked, RETRY_CANDIDATES = :v_cand, RETRIED = :v_tried, RETRIED_OK = :v_ok,
