@@ -1,10 +1,11 @@
 name: Daily feed
 
 # Generate one day of core-banking data and upload it to GCS.
-# 18:00 UTC = 01:00 Vietnam time, before the 05:00 load tasks. The date defaults to yesterday in Vietnam time.
+# 17:30 UTC = 00:30 Vietnam time, before the 05:00 load tasks. The date defaults to yesterday in Vietnam time.
+# Not on the hour: GitHub delays or drops scheduled runs at :00.
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "30 17 * * *"
   workflow_dispatch:
     inputs:
       date:
