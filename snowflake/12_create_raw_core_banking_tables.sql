@@ -2,6 +2,10 @@
 -- Landing tables for PRD_RAW.CORE_BANKING: CUSTOMERS, ACCOUNTS, TRANSACTIONS, BRANCHES.
 -- All append-only; all source columns are VARCHAR so a bad value never fails the load.
 -- Typing, dedup and row_hash happen in dbt staging.
+-- PII columns carry the tag PRD_GOVERNANCE.MASKING.PII (created in 03), so the masking policies linked to
+-- the tag apply from the first load. Run after 03.
+-- CREATE TABLE IF NOT EXISTS skips tables that already exist: tag those once with the ALTER statements
+-- kept in 23_tag_raw_pii_columns.sql.bak.
 
 USE ROLE SYSADMIN;
 USE DATABASE PRD_RAW;
@@ -16,13 +20,13 @@ USE SCHEMA CORE_BANKING;
 CREATE TABLE IF NOT EXISTS CUSTOMERS (
     -- source columns (as delivered in the CSV)
     CUSTOMER_ID        VARCHAR,
-    FIRST_NAME         VARCHAR,
-    LAST_NAME          VARCHAR,
-    DATE_OF_BIRTH      VARCHAR,
-    NATIONAL_ID        VARCHAR,
-    EMAIL              VARCHAR,
-    PHONE              VARCHAR,
-    ADDRESS_LINE       VARCHAR,
+    FIRST_NAME         VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'text'),
+    LAST_NAME          VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'text'),
+    DATE_OF_BIRTH      VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'date'),
+    NATIONAL_ID        VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'identifier'),
+    EMAIL              VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'email'),
+    PHONE              VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'identifier'),
+    ADDRESS_LINE       VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'text'),
     CITY               VARCHAR,
     PROVINCE           VARCHAR,
     BRANCH_CODE        VARCHAR,
@@ -53,7 +57,7 @@ CREATE TABLE IF NOT EXISTS ACCOUNTS (
     -- source columns (as delivered in the CSV)
     ACCOUNT_ID         VARCHAR,
     CUSTOMER_ID        VARCHAR        COMMENT 'Links to CUSTOMERS.CUSTOMER_ID',
-    ACCOUNT_NUMBER     VARCHAR,
+    ACCOUNT_NUMBER     VARCHAR        WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'identifier'),
     ACCOUNT_TYPE       VARCHAR        COMMENT 'e.g. SAVINGS / CHECKING / LOAN / CREDIT_CARD',
     ACCOUNT_STATUS     VARCHAR        COMMENT 'e.g. ACTIVE / DORMANT / FROZEN / CLOSED',
     CURRENCY           VARCHAR,
@@ -93,7 +97,7 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS (
     TRANSACTION_TS     VARCHAR        COMMENT 'When the transaction happened at the source',
     CHANNEL            VARCHAR        COMMENT 'e.g. ATM / BRANCH / ONLINE / MOBILE',
     TRANSACTION_STATUS VARCHAR        COMMENT 'e.g. PENDING / POSTED / REVERSED / FAILED',
-    COUNTERPARTY_ACCOUNT VARCHAR,
+    COUNTERPARTY_ACCOUNT VARCHAR      WITH TAG (PRD_GOVERNANCE.MASKING.PII = 'identifier'),
     DESCRIPTION        VARCHAR,
 
     -- CDC columns (as delivered by the source)

@@ -56,8 +56,34 @@ models:
               arguments:
                 to: ref('stg_core_banking__branches')
                 field: branch_code
+      - name: first_name
+        description: Given name (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
+      - name: last_name
+        description: Family name (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
+      - name: national_id
+        description: National ID number (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: email
+        description: Email address (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: email}
+      - name: phone
+        description: Phone number (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: address_line
+        description: Street address (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
       - name: date_of_birth
-        description: Date of birth.
+        description: Date of birth (PII, masked to the year for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: date}
         data_tests:
           - cast_not_lost:
               arguments:
@@ -110,6 +136,10 @@ models:
         data_tests:
           - unique
           - not_null
+      - name: account_number
+        description: Account number (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
       - name: customer_id
         description: Owner of the account.
         data_tests:
@@ -203,6 +233,10 @@ models:
         description: Upper-cased, trimmed business key of the transaction.
         data_tests:
           - not_null
+      - name: counterparty_account
+        description: Account number of the other party (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
       - name: account_id
         description: Account of the transaction.
         data_tests:

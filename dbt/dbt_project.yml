@@ -21,6 +21,7 @@ models:
         +materialized: view
         +database: PRD_STAGING
         +schema: CORE_BANKING
+        +post-hook: "{{ apply_pii_masking() }}"
     marts:
       core:
         +materialized: table
