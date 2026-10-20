@@ -25,8 +25,10 @@ models:
     marts:
       core:
         +materialized: table
+        +database: PRD_SILVER
         +schema: CORE
 
 snapshots:
   bankorg:
+    +database: PRD_SILVER
     +schema: SNAPSHOTS

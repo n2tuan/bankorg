@@ -11,7 +11,7 @@ bankorg:
       private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE') }}"
       role: "{{ env_var('SNOWFLAKE_ROLE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
-      database: DEV_DWH
+      database: PRD_SILVER
       schema: PUBLIC
       threads: 4
     prod:
@@ -22,6 +22,6 @@ bankorg:
       private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE') }}"
       role: "{{ env_var('SNOWFLAKE_ROLE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
-      database: PRD_DWH
+      database: PRD_SILVER
       schema: PUBLIC
       threads: 4

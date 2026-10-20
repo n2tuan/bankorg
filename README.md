@@ -13,10 +13,10 @@ GCS (CSV feeds)  ->  RAW (PRD_RAW.CORE_BANKING)  ->  staging (views)  ->  snapsh
 | GCS | `gs://bankorg-prd-raw-landing/core_banking/` | Daily CSV feeds, one folder per dataset and `snapshot_date=YYYY-MM-DD`, each with a `_SUCCESS.json` readiness marker. Read by Snowflake through the stage `GCS_CORE_BANKING_STG`. |
 | RAW | `PRD_RAW.CORE_BANKING` | `BRANCHES`, `CUSTOMERS`, `ACCOUNTS` (daily full snapshots keyed by `_SNAPSHOT_DATE`) and `TRANSACTIONS` (CDC events). Source columns VARCHAR, `_SNAPSHOT_DATE` DATE, append-only. |
 | Staging | `dbt/models/staging/core_banking/` | Views. Latest snapshot, typed, cleaned, deduplicated. |
-| Snapshots | `dbt/snapshots/` | SCD2 history in schema `SNAPSHOTS` (see [ADR 0001](docs/adr/0001-dbt-snapshot-for-scd2.md)). |
-| Marts | `dbt/models/marts/core/` | Tables (dimensions, facts). |
+| Snapshots | `dbt/snapshots/` | SCD2 history in `PRD_SILVER.SNAPSHOTS` (see [ADR 0001](docs/adr/0001-dbt-snapshot-for-scd2.md)). |
+| Marts | `dbt/models/marts/core/` | Tables (dimensions, facts) in `PRD_SILVER.CORE`. |
 
-Sources always read from `PRD_RAW`. Target `dev` writes to `DEV_DWH`, target `prod` writes to `PRD_DWH`. Schemas are named exactly as configured (see `dbt/macros/generate_schema_name.sql`).
+Sources always read from `PRD_RAW`. Staging builds into `PRD_STAGING`; snapshots and marts build into `PRD_SILVER`. Databases and schemas are named exactly as configured in `dbt_project.yml` (see `dbt/macros/generate_schema_name.sql`).
 
 Status: only `stg_core_banking__branches` is implemented. The customers, accounts and transactions staging models are placeholders.
 
@@ -29,6 +29,7 @@ The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
 | `00` | GitHub integration (secret, API integration, Git repository object in `PRD_PLATFORM`) |
 | `01` | Warehouse `DBT_WH` |
 | `02` | `DBT_ROLE` and the key-pair service user `DBT_USER` (not needed for loading; run before `11`) |
+| `03` | PII tag, masking policies and `PII_READER_ROLE` (run before `12`, which tags the RAW columns) |
 | `11` | `PRD_RAW` database and its schemas, and read access to RAW for `DBT_ROLE` |
 | `12` | Landing tables in `PRD_RAW.CORE_BANKING` and the `TRANSACTIONS` stream |
 | `13` | Job config, load log and monitor log in `PRD_RAW.OPS` |
@@ -37,6 +38,7 @@ The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
 | `16` | Monitor procedure `OPS.MONITOR_LOAD_JOBS` |
 | `17` | `LOAD_WH`, the daily load tasks and the monitor task |
 | `21` | `PRD_STAGING` database and its `CORE_BANKING` schema for the dbt staging models |
+| `31` | `PRD_SILVER` database with the `SNAPSHOTS` and `CORE` schemas for the dbt snapshots and marts |
 
 The scripts for the website's load-status chart (secure view, `WEB_WH`, `WEB_ROLE` and `WEB_USER`) are kept apart in [`snowflake/web_monitor/`](snowflake/web_monitor/).
 
@@ -89,6 +91,6 @@ cd dbt
 dbt deps                  # install dbt_utils
 dbt debug                 # check the connection
 dbt build                 # run models + tests (dev target by default)
-dbt build --target prod   # build into PRD_DWH
+dbt build --target prod   # staging into PRD_STAGING, snapshots and marts into PRD_SILVER
 dbt source freshness      # check RAW freshness on _LOADED_AT
 ```
