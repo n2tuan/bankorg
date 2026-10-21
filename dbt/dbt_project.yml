@@ -27,8 +27,10 @@ models:
         +materialized: table
         +database: PRD_SILVER
         +schema: CORE
+        +post-hook: "{{ apply_pii_masking() }}"
 
 snapshots:
   bankorg:
     +database: PRD_SILVER
     +schema: SNAPSHOTS
+    +post-hook: "{{ apply_pii_masking() }}"

@@ -1,0 +1,57 @@
+version: 2
+
+# SCD Type 2 history of the three snapshot feeds (ADR 0001): check strategy on the row_hash computed in staging.
+# A new version opens only when a tracked attribute changes; an unchanged row_hash makes a repeated run a no-op.
+# Built into PRD_SILVER.SNAPSHOTS (dbt_project.yml). Snapshot tables hold history, so never run them with a full refresh.
+snapshots:
+  - name: snp_branches
+    description: SCD2 history of branches, one row per version of a branch_code.
+    relation: ref('stg_core_banking__branches')
+    config:
+      unique_key: branch_code
+      strategy: check
+      check_cols: [row_hash]
+
+  - name: snp_customers
+    description: SCD2 history of customers, one row per version of a customer_id.
+    relation: ref('stg_core_banking__customers')
+    config:
+      unique_key: customer_id
+      strategy: check
+      check_cols: [row_hash]
+    columns:
+      - name: first_name
+        config:
+          meta: {pii: text}
+      - name: last_name
+        config:
+          meta: {pii: text}
+      - name: national_id
+        config:
+          meta: {pii: identifier}
+      - name: email
+        config:
+          meta: {pii: email}
+      - name: phone
+        config:
+          meta: {pii: identifier}
+      - name: address_line
+        config:
+          meta: {pii: text}
+      - name: date_of_birth
+        config:
+          meta: {pii: date}
+
+  - name: snp_accounts
+    description: >
+      SCD2 history of accounts, one row per version of an account_id. current_balance is not tracked
+      (it changes every day), so its value in a version is the one seen when the version opened.
+    relation: ref('stg_core_banking__accounts')
+    config:
+      unique_key: account_id
+      strategy: check
+      check_cols: [row_hash]
+    columns:
+      - name: account_number
+        config:
+          meta: {pii: identifier}

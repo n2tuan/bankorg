@@ -1,0 +1,233 @@
+version: 2
+
+models:
+  - name: dim_branch
+    description: Branch dimension, SCD Type 2. One row per version of a branch, built from the snp_branches snapshot.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [branch_code, valid_from]
+    columns:
+      - name: branch_key
+        description: Surrogate key of the version (dbt_scd_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: branch_code
+        description: Business key of the branch.
+        data_tests:
+          - not_null
+          - one_current_row_per_key
+      - name: valid_from
+        description: When this version was first seen by the snapshot.
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: When this version was replaced; empty for the current version.
+      - name: is_current
+        description: True for the open version of the branch.
+        data_tests:
+          - not_null
+
+  - name: dim_customer
+    description: Customer dimension, SCD Type 2. One row per version of a customer, built from the snp_customers snapshot.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_id, valid_from]
+    columns:
+      - name: customer_key
+        description: Surrogate key of the version (dbt_scd_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Business key of the customer.
+        data_tests:
+          - not_null
+          - one_current_row_per_key
+      - name: first_name
+        description: Given name (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
+      - name: last_name
+        description: Family name (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
+      - name: date_of_birth
+        description: Date of birth (PII, shifted for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: date}
+      - name: national_id
+        description: National ID number (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: email
+        description: Email address (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: email}
+      - name: phone
+        description: Phone number (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: address_line
+        description: Street address (PII, masked for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: text}
+      - name: branch_code
+        description: Home branch of the customer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: valid_from
+        description: When this version was first seen by the snapshot.
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: When this version was replaced; empty for the current version.
+      - name: is_current
+        description: True for the open version of the customer.
+        data_tests:
+          - not_null
+
+  - name: dim_account
+    description: >
+      Account dimension, SCD Type 2. One row per version of an account, built from the snp_accounts snapshot.
+      current_balance is not carried: the snapshot does not track it.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [account_id, valid_from]
+    columns:
+      - name: account_key
+        description: Surrogate key of the version (dbt_scd_id).
+        data_tests:
+          - unique
+          - not_null
+      - name: account_id
+        description: Business key of the account.
+        data_tests:
+          - not_null
+          - one_current_row_per_key
+      - name: customer_id
+        description: Owner of the account.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_id
+      - name: account_number
+        description: Account number (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: branch_code
+        description: Branch the account belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: valid_from
+        description: When this version was first seen by the snapshot.
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: When this version was replaced; empty for the current version.
+      - name: is_current
+        description: True for the open version of the account.
+        data_tests:
+          - not_null
+
+  - name: fact_transaction
+    description: >
+      One row per transaction, taken from its latest change event in staging.
+      A deleted transaction (change_type D) is kept and flagged with is_deleted.
+    columns:
+      - name: transaction_id
+        description: Business key of the transaction.
+        data_tests:
+          - unique
+          - not_null
+      - name: account_id
+        description: Account of the transaction.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: amount
+        description: Transaction amount.
+        data_tests:
+          - not_null
+      - name: transaction_ts
+        description: When the transaction happened.
+        data_tests:
+          - not_null
+      - name: counterparty_account
+        description: Account number of the other party (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
+        config:
+          meta: {pii: identifier}
+      - name: is_deleted
+        description: True when the latest change event is a delete.
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: Load time of the change event this row comes from; the watermark of the incremental merge.
+        data_tests:
+          - not_null
+
+unit_tests:
+  - name: fact_transaction_first_run_keeps_latest_event
+    description: On a first or full-refresh run every transaction is built from its latest event.
+    model: fact_transaction
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_core_banking__transactions')
+        rows:
+          - {transaction_id: TXN1, account_id: ACC1, transaction_type: DEPOSIT, amount: 100, transaction_ts: 2026-10-19 09:00:00, change_type: I, change_ts: 2026-10-19 09:00:00, is_latest_event: false, _loaded_at: 2026-10-19 05:00:00}
+          - {transaction_id: TXN1, account_id: ACC1, transaction_type: DEPOSIT, amount: 120, transaction_ts: 2026-10-19 09:00:00, change_type: U, change_ts: 2026-10-19 10:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+    expect:
+      rows:
+        - {transaction_id: TXN1, amount: 120, change_type: U, is_deleted: false}
+
+  - name: fact_transaction_incremental_reads_only_events_after_the_watermark
+    description: On an incremental run only the latest events loaded at or after the watermark (minus the lookback) are selected; TXN1 was loaded before it and is left out.
+    model: fact_transaction
+    overrides:
+      macros:
+        is_incremental: true
+      vars:
+        transaction_lookback_hours: 0
+    given:
+      - input: ref('stg_core_banking__transactions')
+        rows:
+          - {transaction_id: TXN1, account_id: ACC1, amount: 100, change_type: I, change_ts: 2026-10-19 09:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+          - {transaction_id: TXN2, account_id: ACC2, amount: 50, change_type: I, change_ts: 2026-10-20 09:00:00, is_latest_event: true, _loaded_at: 2026-10-20 05:00:00}
+      - input: this
+        rows:
+          - {transaction_id: TXN1, loaded_at: 2026-10-19 12:00:00}
+    expect:
+      rows:
+        - {transaction_id: TXN2, amount: 50}
+
+  - name: fact_transaction_delete_event_is_flagged_not_dropped
+    description: A delete event stays in the fact with is_deleted true.
+    model: fact_transaction
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_core_banking__transactions')
+        rows:
+          - {transaction_id: TXN1, account_id: ACC1, amount: 100, change_type: D, change_ts: 2026-10-19 11:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+    expect:
+      rows:
+        - {transaction_id: TXN1, change_type: D, is_deleted: true}
