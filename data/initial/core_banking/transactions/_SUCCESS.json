@@ -1,7 +1,7 @@
 {
   "dataset": "transactions",
-  "snapshot_date": "2026-10-18",
+  "snapshot_date": "2026-10-01",
   "based_on": null,
-  "file": "transactions_original_5251.csv",
-  "rows": 5251
+  "file": "transactions_original_5074.csv",
+  "rows": 5074
 }

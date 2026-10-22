@@ -13,7 +13,7 @@ from pathlib import Path
 
 SEED = 20261018
 N_CUSTOMERS = 300
-SNAPSHOT_DATE = date(2026, 10, 18)       # initial load is the 2026-10-18 snapshot; history runs up to this day
+SNAPSHOT_DATE = date(2026, 10, 1)        # initial load is the 2026-10-01 snapshot; history runs up to this day
 TXN_START = date(2026, 9, 1)
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "initial" / "core_banking"

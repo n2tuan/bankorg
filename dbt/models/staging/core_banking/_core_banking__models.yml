@@ -326,11 +326,11 @@ unit_tests:
     given:
       - input: source('core_banking', 'CUSTOMERS')
         rows:
-          - {customer_id: CUS1, city: Old City, _snapshot_date: 2026-10-18, _loaded_at: 2026-10-18 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
-          - {customer_id: CUS1, city: New City, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b2, _source_file: f2.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: Old City, _snapshot_date: 2026-10-01, _loaded_at: 2026-10-01 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: New City, _snapshot_date: 2026-10-02, _loaded_at: 2026-10-02 05:00:00, _batch_id: b2, _source_file: f2.csv, _file_row_number: 1}
     expect:
       rows:
-        - {customer_id: CUS1, city: New City, snapshot_date: 2026-10-19}
+        - {customer_id: CUS1, city: New City, snapshot_date: 2026-10-02}
 
   - name: customers_duplicate_load_keeps_one_row
     description: The same snapshot loaded twice (for example after an overwrite) keeps the row of the latest load.
@@ -338,8 +338,8 @@ unit_tests:
     given:
       - input: source('core_banking', 'CUSTOMERS')
         rows:
-          - {customer_id: CUS1, city: First Load, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
-          - {customer_id: CUS1, city: Second Load, _snapshot_date: 2026-10-19, _loaded_at: 2026-10-19 06:00:00, _batch_id: b2, _source_file: f1.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: First Load, _snapshot_date: 2026-10-02, _loaded_at: 2026-10-02 05:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {customer_id: CUS1, city: Second Load, _snapshot_date: 2026-10-02, _loaded_at: 2026-10-02 06:00:00, _batch_id: b2, _source_file: f1.csv, _file_row_number: 1}
     expect:
       rows:
         - {customer_id: CUS1, city: Second Load}

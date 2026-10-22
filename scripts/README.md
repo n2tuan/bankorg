@@ -4,7 +4,7 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 
 | Script | Purpose |
 |---|---|
-| `generate_initial_data.py` | One-off: builds the **initial load** (snapshot 2026-10-18) into `data/initial/core_banking/` |
+| `generate_initial_data.py` | One-off: builds the **initial load** (snapshot 2026-10-01) into `data/initial/core_banking/` |
 | `generate_daily_data.py` | Daily: builds **one day** of the 4 datasets into `data/generated/` |
 
 ## 1. Initial data
@@ -13,16 +13,16 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 python3 scripts/generate_initial_data.py
 ```
 
-Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_5251.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
+Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_5074.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
 
-- Transactions cover 2026-09-01 to 2026-10-18, all `CHANGE_TYPE = I`.
+- Transactions cover 2026-09-01 to 2026-10-01, all `CHANGE_TYPE = I`.
 - Customers and accounts link to the 50 branches; accounts link to customers.
 - Deterministic: the same seed gives the same files. The seed and `SNAPSHOT_DATE` are at the top of the script.
 
 ## 2. Daily data
 
 ```bash
-python3 scripts/generate_daily_data.py --date 2026-10-19
+python3 scripts/generate_daily_data.py --date 2026-10-02
 ```
 
 | Option | Default | Meaning |
@@ -35,7 +35,7 @@ python3 scripts/generate_daily_data.py --date 2026-10-19
 Run several days in order:
 
 ```bash
-for d in 2026-10-19 2026-10-20 2026-10-21; do python3 scripts/generate_daily_data.py --date $d; done
+for d in 2026-10-02 2026-10-03 2026-10-04; do python3 scripts/generate_daily_data.py --date $d; done
 ```
 
 ### What a day contains
@@ -62,7 +62,7 @@ Each dataset has its own `_SUCCESS.json` (dataset, snapshot date, file name, row
 - Day D evolves the latest saved state **before** D. The first run starts from the files in `data/initial/`.
 - Rerunning a date gives identical files (idempotent) and overwrites that date's state.
 - Skipping days is allowed; the next run builds on the latest earlier day, so the skipped changes show up squashed into one snapshot.
-- Run the first daily date **after 2026-10-18**, otherwise new transactions overlap the initial history.
+- Run the first daily date **after 2026-10-01**, otherwise new transactions overlap the initial history.
 - `transactions.csv` in `_state/` is the full event history; it grows every day and is only for the generator.
 - Deleting `_state/` makes the next run restart from the initial files and breaks continuity with feeds already generated.
 
@@ -71,10 +71,10 @@ Each dataset has its own `_SUCCESS.json` (dataset, snapshot date, file name, row
 ## 3. Upload to GCS
 
 ```bash
-scripts/upload_to_gcs.sh --date 2026-10-19                          # all 4 datasets from data/generated
-scripts/upload_to_gcs.sh --date 2026-10-19 --datasets customers,accounts  # only some datasets
-scripts/upload_to_gcs.sh --date 2026-10-18 --source initial        # initial load (uses the markers in data/initial)
-scripts/upload_to_gcs.sh --date 2026-10-19 --dry-run               # validate only, upload nothing
+scripts/upload_to_gcs.sh --date 2026-10-02                          # all 4 datasets from data/generated
+scripts/upload_to_gcs.sh --date 2026-10-02 --datasets customers,accounts  # only some datasets
+scripts/upload_to_gcs.sh --date 2026-10-01 --source initial        # initial load (uses the markers in data/initial)
+scripts/upload_to_gcs.sh --date 2026-10-02 --dry-run               # validate only, upload nothing
 ```
 
 Per dataset it first validates locally (CSV exists, header matches the RAW table, row count matches the marker), then uploads the CSV and the `_SUCCESS.json` marker last. Needs `gcloud` logged in; the bucket defaults to `gs://bankorg-prd-raw-landing/core_banking` (override with `BUCKET`).

@@ -16,7 +16,7 @@ customer); only its DR side exists. The initial files only have LEG_NO 1.
 
 Usage:
   python3 scripts/generate_daily_data.py --date 2026-10-19
-  python3 scripts/generate_daily_data.py --date 2026-10-18 --out data/generated --seed 7
+  python3 scripts/generate_daily_data.py --date 2026-10-02 --out data/generated --seed 7
 """
 import argparse
 import csv

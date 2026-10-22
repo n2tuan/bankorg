@@ -18,7 +18,7 @@
 # Examples:
 #   scripts/upload_to_gcs.sh --date 2026-10-19
 #   scripts/upload_to_gcs.sh --date 2026-10-19 --datasets customers,accounts
-#   scripts/upload_to_gcs.sh --date 2026-10-18 --source initial
+#   scripts/upload_to_gcs.sh --date 2026-10-01 --source initial
 #   scripts/upload_to_gcs.sh --date 2026-10-19 --dry-run
 #
 # Re-upload: a date counts as published when its _SUCCESS.json is in the bucket. With
@@ -39,7 +39,7 @@ header_of() {  # expected CSV header = RAW source columns (see snowflake/12)
     branches)     echo "BRANCH_CODE,BRANCH_NAME,REGION,CITY,PROVINCE,ADDRESS_LINE,BRANCH_TYPE,BRANCH_STATUS,OPEN_DATE,CLOSE_DATE" ;;
     customers)    echo "CUSTOMER_ID,FIRST_NAME,LAST_NAME,DATE_OF_BIRTH,NATIONAL_ID,EMAIL,PHONE,ADDRESS_LINE,CITY,PROVINCE,BRANCH_CODE,SEGMENT,KYC_STATUS,CUSTOMER_STATUS,OPEN_DATE" ;;
     accounts)     echo "ACCOUNT_ID,CUSTOMER_ID,ACCOUNT_NUMBER,ACCOUNT_TYPE,ACCOUNT_STATUS,CURRENCY,CURRENT_BALANCE,CREDIT_LIMIT,INTEREST_RATE,BRANCH_CODE,OPEN_DATE,CLOSE_DATE" ;;
-    transactions) echo "TRANSACTION_ID,ACCOUNT_ID,TRANSACTION_TYPE,AMOUNT,CURRENCY,TRANSACTION_TS,CHANNEL,TRANSACTION_STATUS,COUNTERPARTY_ACCOUNT,DESCRIPTION,CHANGE_TYPE,CHANGE_TS,CHANGE_SEQ" ;;
+    transactions) echo "TRANSACTION_ID,LEG_NO,DIRECTION,ACCOUNT_ID,TRANSACTION_TYPE,AMOUNT,CURRENCY,TRANSACTION_TS,CHANNEL,TRANSACTION_STATUS,COUNTERPARTY_ACCOUNT,DESCRIPTION,CHANGE_TYPE,CHANGE_TS,CHANGE_SEQ" ;;
   esac
 }
 
