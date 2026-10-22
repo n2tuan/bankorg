@@ -1,6 +1,6 @@
 # 0002. Build `fact_transaction` as an incremental merge on the event load time
 
-- Status: Accepted
+- Status: Accepted, key amended by [0003](0003-fact-transaction-grain-is-the-posting-leg.md) (grain is the posting leg, `unique_key = [transaction_id, leg_no]`)
 - Date: 2026-10-20
 
 ## Context

@@ -222,17 +222,30 @@ models:
 
   - name: stg_core_banking__transactions
     description: >
-      Typed change events of transactions (CDC), one row per event. History is kept;
-      the latest event of each transaction is flagged with is_latest_event.
+      Typed change events of transactions (CDC), one row per event of one side of a posting leg. History is kept;
+      the latest event of each side (transaction_id, leg_no, direction) is flagged with is_latest_event.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [transaction_id, change_ts, change_seq]
+            combination_of_columns: [transaction_id, leg_no, direction, change_ts, change_seq]
     columns:
       - name: transaction_id
-        description: Upper-cased, trimmed business key of the transaction.
+        description: Upper-cased, trimmed business key of the transaction; shared by all its posting legs.
         data_tests:
           - not_null
+      - name: leg_no
+        description: Posting leg number inside the transaction (1, 2, ...); an empty value in RAW is read as 1, a non-numeric value becomes NULL and fails this test.
+        data_tests:
+          - not_null
+      - name: direction
+        description: >
+          DR (debit) or CR (credit). One DR and one CR share a leg_no. An empty value in RAW is derived from the
+          transaction type (DEPOSIT, TRANSFER_IN and INTEREST are CR, every other type DR).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DR", "CR"]
       - name: counterparty_account
         description: Account number of the other party (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
         config:
@@ -304,7 +317,7 @@ models:
                 source_name: core_banking
                 source_table: TRANSACTIONS
       - name: is_latest_event
-        description: True for the most recent event of the transaction (highest change_ts, then change_seq).
+        description: True for the most recent event of the side (highest change_ts, then change_seq, per transaction_id, leg_no and direction).
 
 unit_tests:
   - name: customers_latest_snapshot_wins
@@ -368,3 +381,44 @@ unit_tests:
       rows:
         - {transaction_id: TXN1, transaction_status: PENDING, change_seq: 1, is_latest_event: false}
         - {transaction_id: TXN1, transaction_status: POSTED, change_seq: 2, is_latest_event: true}
+
+  - name: transactions_empty_leg_no_is_leg_one
+    description: A row without LEG_NO (loaded before the column existed) is read as leg 1.
+    model: stg_core_banking__transactions
+    given:
+      - input: source('core_banking', 'TRANSACTIONS')
+        rows:
+          - {transaction_id: TXN1, leg_no: , change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+    expect:
+      rows:
+        - {transaction_id: TXN1, leg_no: 1, is_latest_event: true}
+
+  - name: transactions_empty_direction_is_derived_from_type
+    description: A row without DIRECTION (loaded before the column existed) is CR for credit types and DR for the others.
+    model: stg_core_banking__transactions
+    given:
+      - input: source('core_banking', 'TRANSACTIONS')
+        rows:
+          - {transaction_id: TXN1, transaction_type: DEPOSIT, direction: , change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {transaction_id: TXN2, transaction_type: WITHDRAWAL, direction: , change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 2, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 2}
+    expect:
+      rows:
+        - {transaction_id: TXN1, direction: CR}
+        - {transaction_id: TXN2, direction: DR}
+
+  - name: transactions_each_side_of_a_leg_has_its_own_latest_event
+    description: >
+      The DR and CR sides of one leg, and the legs of one transaction, are ranked apart; each keeps its own latest
+      event and none hides another.
+    model: stg_core_banking__transactions
+    given:
+      - input: source('core_banking', 'TRANSACTIONS')
+        rows:
+          - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, transaction_type: TRANSFER_OUT, amount: 1000, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 1}
+          - {transaction_id: TXN9, leg_no: 1, direction: CR, account_id: ACC2, transaction_type: TRANSFER_IN, amount: 1000, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 2}
+          - {transaction_id: TXN9, leg_no: 2, direction: DR, account_id: ACC1, transaction_type: FEE, amount: 5, change_type: I, change_ts: 2026-10-19 10:00:00, change_seq: 1, _loaded_at: 2026-10-19 11:00:00, _batch_id: b1, _source_file: f1.csv, _file_row_number: 3}
+    expect:
+      rows:
+        - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, amount: 1000, is_latest_event: true}
+        - {transaction_id: TXN9, leg_no: 1, direction: CR, account_id: ACC2, amount: 1000, is_latest_event: true}
+        - {transaction_id: TXN9, leg_no: 2, direction: DR, account_id: ACC1, amount: 5, is_latest_event: true}

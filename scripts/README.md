@@ -13,7 +13,7 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 python3 scripts/generate_initial_data.py
 ```
 
-Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_4410.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
+Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_5251.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
 
 - Transactions cover 2026-09-01 to 2026-10-18, all `CHANGE_TYPE = I`.
 - Customers and accounts link to the 50 branches; accounts link to customers.

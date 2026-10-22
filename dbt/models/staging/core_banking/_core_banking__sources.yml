@@ -153,6 +153,10 @@ sources:
             description: When the change was made at the source, as text.
           - name: CHANGE_SEQ
             description: Source sequence number, orders events with the same CHANGE_TS.
+          - name: LEG_NO
+            description: Posting leg number inside the transaction (1, 2, ...); empty is read as 1.
+          - name: DIRECTION
+            description: DR = debit, CR = credit. One DR and one CR share a LEG_NO; empty is derived from TRANSACTION_TYPE.
           - name: _SNAPSHOT_DATE
             description: Business date of the daily snapshot this row belongs to (DATE).
           - name: _SOURCE_FILE

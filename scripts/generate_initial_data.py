@@ -145,8 +145,17 @@ def amount(ttype, cur):
     return f"{v / 25:.2f}" if cur == "USD" else str(v * 1000)  # USD ~ VND/25000
 
 
+CREDIT_TYPES = {"DEPOSIT", "TRANSFER_IN", "INTEREST"}   # credit the account; every other type debits it
+PAIR_TYPE = {"TRANSFER_OUT": "TRANSFER_IN", "TRANSFER_IN": "TRANSFER_OUT"}
+
+
+def direction(ttype):
+    return "CR" if ttype in CREDIT_TYPES else "DR"
+
+
 def transactions(accts):
     open_accts = [a for a in accts]
+    by_number = {a[2]: a for a in accts}
     rows, tid, seq = [], 0, 0
     for a in open_accts:
         acc_id, a_type, st, cur, open_d, close_d = a[0], a[3], a[4], a[5], date.fromisoformat(a[10]), a[11]
@@ -169,14 +178,24 @@ def transactions(accts):
             cp = ""
             if ttype in ("TRANSFER_IN", "TRANSFER_OUT"):
                 cp = rnd.choice(accts)[2]
+            stamp = ts.strftime("%Y-%m-%d %H:%M:%S")
+            amt = amount(ttype, cur)           # same order of random draws as before the pair legs existed
+            channel, desc = rnd.choice(CHANNELS[ttype]), rnd.choice(DESC[ttype])
             rows.append([
-                f"TXN{tid:09d}", acc_id, ttype, amount(ttype, cur), cur, ts.strftime("%Y-%m-%d %H:%M:%S"),
-                rnd.choice(CHANNELS[ttype]), status, cp, rnd.choice(DESC[ttype]),
-                "I", ts.strftime("%Y-%m-%d %H:%M:%S"), seq,
+                f"TXN{tid:09d}", 1, direction(ttype), acc_id, ttype, amt, cur, stamp,
+                channel, status, cp, desc, "I", stamp, seq,
             ])
-    rows.sort(key=lambda r: (r[11], r[12]))
+            # A transfer between two accounts in the same currency also posts the other side, with the same
+            # LEG_NO and the opposite DIRECTION. It is added right after the first side and gets its own seq below.
+            other = by_number.get(cp)
+            if other and other[0] != acc_id and other[5] == cur:
+                rows.append([
+                    f"TXN{tid:09d}", 1, direction(PAIR_TYPE[ttype]), other[0], PAIR_TYPE[ttype], amt, cur, stamp,
+                    channel, status, a[2], desc, "I", stamp, seq,
+                ])
+    rows.sort(key=lambda r: (r[13], r[14]))     # stable: a pair stays right after its first side
     for i, r in enumerate(rows, 1):        # renumber CHANGE_SEQ in change order
-        r[12] = i
+        r[14] = i
     return rows
 
 
@@ -184,8 +203,9 @@ CUST_H = ["CUSTOMER_ID", "FIRST_NAME", "LAST_NAME", "DATE_OF_BIRTH", "NATIONAL_I
           "ADDRESS_LINE", "CITY", "PROVINCE", "BRANCH_CODE", "SEGMENT", "KYC_STATUS", "CUSTOMER_STATUS", "OPEN_DATE"]
 ACC_H = ["ACCOUNT_ID", "CUSTOMER_ID", "ACCOUNT_NUMBER", "ACCOUNT_TYPE", "ACCOUNT_STATUS", "CURRENCY",
          "CURRENT_BALANCE", "CREDIT_LIMIT", "INTEREST_RATE", "BRANCH_CODE", "OPEN_DATE", "CLOSE_DATE"]
-TXN_H = ["TRANSACTION_ID", "ACCOUNT_ID", "TRANSACTION_TYPE", "AMOUNT", "CURRENCY", "TRANSACTION_TS", "CHANNEL",
-         "TRANSACTION_STATUS", "COUNTERPARTY_ACCOUNT", "DESCRIPTION", "CHANGE_TYPE", "CHANGE_TS", "CHANGE_SEQ"]
+TXN_H = ["TRANSACTION_ID", "LEG_NO", "DIRECTION", "ACCOUNT_ID", "TRANSACTION_TYPE", "AMOUNT", "CURRENCY",
+         "TRANSACTION_TS", "CHANNEL", "TRANSACTION_STATUS", "COUNTERPARTY_ACCOUNT", "DESCRIPTION", "CHANGE_TYPE",
+         "CHANGE_TS", "CHANGE_SEQ"]
 
 if __name__ == "__main__":
     br = read_branches()

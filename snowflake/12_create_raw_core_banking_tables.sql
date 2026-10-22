@@ -90,6 +90,8 @@ ALTER TABLE ACCOUNTS SET DATA_RETENTION_TIME_IN_DAYS = 7;
 CREATE TABLE IF NOT EXISTS TRANSACTIONS (
     -- source columns (as delivered in the CSV)
     TRANSACTION_ID     VARCHAR,
+    LEG_NO             VARCHAR        COMMENT 'Posting leg number inside the transaction (1, 2, ...); empty is read as 1',
+    DIRECTION          VARCHAR        COMMENT 'DR = debit, CR = credit; one DR and one CR share a LEG_NO; empty is derived from TRANSACTION_TYPE in staging',
     ACCOUNT_ID         VARCHAR        COMMENT 'Links to ACCOUNTS.ACCOUNT_ID',
     TRANSACTION_TYPE   VARCHAR        COMMENT 'e.g. DEPOSIT / WITHDRAWAL / TRANSFER_IN / TRANSFER_OUT / FEE / INTEREST',
     AMOUNT             VARCHAR,
@@ -112,7 +114,7 @@ CREATE TABLE IF NOT EXISTS TRANSACTIONS (
     _LOADED_AT         TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT 'Load time',
     _BATCH_ID          VARCHAR        COMMENT 'Run identifier, used for idempotency checks'
 )
-COMMENT = 'RAW transactions CDC feed, append-only, one row per change event';
+COMMENT = 'RAW transactions CDC feed, append-only, one row per change event of one side (DR or CR) of a posting leg';
 
 -- Time Travel retention for backfill / restore demo (stateful merger pattern)
 ALTER TABLE TRANSACTIONS SET DATA_RETENTION_TIME_IN_DAYS = 7;

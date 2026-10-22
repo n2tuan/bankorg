@@ -145,16 +145,31 @@ models:
 
   - name: fact_transaction
     description: >
-      One row per transaction, taken from its latest change event in staging.
-      A deleted transaction (change_type D) is kept and flagged with is_deleted.
+      One row per side (DR or CR) of a posting leg of a transaction, taken from its latest change event in staging.
+      A transaction posting to several accounts (principal and fee) has one leg per posting, sharing a transaction_id;
+      the DR and CR sides of a leg share its leg_no. A deleted side (change_type D) is kept and flagged with is_deleted.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, leg_no, direction]
     columns:
       - name: transaction_id
-        description: Business key of the transaction.
+        description: Business key of the transaction; shared by all its legs.
         data_tests:
-          - unique
           - not_null
+      - name: leg_no
+        description: Posting leg number inside the transaction (1, 2, ...); shared by the DR and CR sides of the leg.
+        data_tests:
+          - not_null
+      - name: direction
+        description: DR (debit) or CR (credit) side of the leg.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DR", "CR"]
       - name: account_id
-        description: Account of the transaction.
+        description: Account this side of the leg posts to.
         data_tests:
           - not_null
           - relationships:
@@ -231,3 +246,24 @@ unit_tests:
     expect:
       rows:
         - {transaction_id: TXN1, change_type: D, is_deleted: true}
+
+  - name: fact_transaction_keeps_each_side_of_each_leg
+    description: >
+      A transaction with a transfer leg (DR and CR sides) and a fee leg keeps all three rows; a later event of one
+      side replaces only that side.
+    model: fact_transaction
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_core_banking__transactions')
+        rows:
+          - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, amount: 1000, change_type: I, change_ts: 2026-10-19 09:00:00, is_latest_event: false, _loaded_at: 2026-10-19 05:00:00}
+          - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, amount: 1000, change_type: U, change_ts: 2026-10-19 10:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+          - {transaction_id: TXN9, leg_no: 1, direction: CR, account_id: ACC2, amount: 1000, change_type: I, change_ts: 2026-10-19 09:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+          - {transaction_id: TXN9, leg_no: 2, direction: DR, account_id: ACC1, amount: 5, change_type: I, change_ts: 2026-10-19 09:00:00, is_latest_event: true, _loaded_at: 2026-10-19 05:00:00}
+    expect:
+      rows:
+        - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, amount: 1000, change_type: U}
+        - {transaction_id: TXN9, leg_no: 1, direction: CR, account_id: ACC2, amount: 1000, change_type: I}
+        - {transaction_id: TXN9, leg_no: 2, direction: DR, account_id: ACC1, amount: 5, change_type: I}

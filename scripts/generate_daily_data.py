@@ -10,6 +10,9 @@ Output (mirrors the GCS layout in snowflake/14_create_gcs_integration.sql):
   <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/_SUCCESS.json  (per-dataset readiness marker)
 Upload the CSV first and its _SUCCESS.json last; each dataset can be uploaded and loaded on its own.
 branches/customers/accounts = full snapshot of the day; transactions = CDC delta (I/U/D events).
+A transfer posts both sides (DIRECTION DR and CR, same LEG_NO). A posted outgoing transfer sometimes has a
+second leg (LEG_NO 2, a transfer fee, usually on the sending account, sometimes on another account of the same
+customer); only its DR side exists. The initial files only have LEG_NO 1.
 
 Usage:
   python3 scripts/generate_daily_data.py --date 2026-10-19
@@ -20,6 +23,7 @@ import csv
 import glob
 import hashlib
 import json
+import random
 import shutil
 import sys
 from datetime import date, datetime, timedelta
@@ -140,64 +144,97 @@ def evolve_accounts(rows, customers, day):
 
 
 def apply_balance(accounts, txns_today):
-    """Move CURRENT_BALANCE with today's POSTED events (credit types +, debit types -)."""
-    credit = {"DEPOSIT", "TRANSFER_IN", "INTEREST"}
+    """Move CURRENT_BALANCE with today's POSTED events (a CR side adds, a DR side subtracts)."""
     by_id = {a[0]: a for a in accounts}
     for t in txns_today:
-        if t[7] != "POSTED" or t[10] == "D":
+        if t[9] != "POSTED" or t[12] == "D":
             continue
-        a = by_id.get(t[1])
+        a = by_id.get(t[3])
         if not a or a[4] == "CLOSED":
             continue
-        amt = float(t[3]) * (1 if t[2] in credit else -1)
+        amt = float(t[5]) * (1 if t[2] == "CR" else -1)
         bal = float(a[6]) + amt
         a[6] = f"{bal:.2f}" if a[5] == "USD" else str(int(bal))
 
 
 def txn_events(state_txns, accounts, day):
-    """Today's CDC events: U for older PENDING, new I events, a few reversals / one delete."""
-    seq = max((int(r[12]) for r in state_txns), default=0)
+    """Today's CDC events: U for older PENDING, new I events, a few reversals / one delete.
+
+    A leg is (transaction_id, leg_no); its sides (DR and CR) always change together.
+    """
+    seq = max((int(r[14]) for r in state_txns), default=0)
     ts0 = datetime.combine(day, datetime.min.time())
     out = []
 
     def stamp(lo=0, hi=86399):
         return (ts0 + timedelta(seconds=g.rnd.randint(lo, hi))).strftime("%Y-%m-%d %H:%M:%S")
 
-    # current state per transaction = last event
+    def change(sides, status, change_type, ts):
+        for r in sides:
+            n = list(r)
+            if status:
+                n[9] = status
+            n[12], n[13] = change_type, ts
+            out.append(n)
+
+    # current state per leg = last event of each side
     cur = {}
     for r in state_txns:
-        cur[r[0]] = r
-    pending = [r for r in cur.values() if r[7] == "PENDING" and r[10] != "D"]
-    for r in pending:
-        n = list(r)
-        n[7] = "POSTED" if g.rnd.random() > 0.03 else "FAILED"
-        n[10], n[11] = "U", stamp(3600)
-        out.append(n)
-    posted = [r for r in cur.values() if r[7] == "POSTED" and r[10] != "D" and r[2] in ("WITHDRAWAL", "TRANSFER_OUT")]
-    for r in g.rnd.sample(posted, min(2, len(posted))):
-        n = list(r)
-        n[7], n[10], n[11] = "REVERSED", "U", stamp(3600)
-        out.append(n)
-    failed = [r for r in cur.values() if r[7] == "FAILED" and r[10] != "D"]
+        cur.setdefault((r[0], r[1]), {})[r[2]] = r
+    legs = [list(sides.values()) for sides in cur.values()]
+    pending = [sides for sides in legs if sides[0][9] == "PENDING" and sides[0][12] != "D"]
+    for sides in pending:
+        change(sides, "POSTED" if g.rnd.random() > 0.03 else "FAILED", "U", stamp(3600))
+    posted = [sides for sides in legs if sides[0][9] == "POSTED" and sides[0][12] != "D"
+              and any(r[4] in ("WITHDRAWAL", "TRANSFER_OUT") for r in sides)]
+    for sides in g.rnd.sample(posted, min(2, len(posted))):
+        change(sides, "REVERSED", "U", stamp(3600))
+    failed = [sides for sides in legs if sides[0][9] == "FAILED" and sides[0][12] != "D"]
     if failed and g.rnd.random() < 0.3:
-        n = list(g.rnd.choice(failed))
-        n[10], n[11] = "D", stamp(3600)
-        out.append(n)
+        change(g.rnd.choice(failed), None, "D", stamp(3600))
     # new transactions on live accounts
     live = [a for a in accounts if a[4] == "ACTIVE"]
+    by_number = {a[2]: a for a in accounts}
     tid = max(int(r[0][3:]) for r in state_txns)
+    # Fee legs use their own random stream, so the rest of the day's data is the same with or without them
+    fee_rnd = random.Random(f"fee-leg:{day}")
+    by_cust = {}                       # customer -> its ACTIVE VND checking/savings accounts, which can pay a fee
+    for a in live:
+        if a[3] in ("CHECKING", "SAVINGS") and a[5] == "VND":
+            by_cust.setdefault(a[1], []).append(a)
     for _ in range(g.rnd.randint(120, 220)):
         a = g.rnd.choice(live)
         t = g.rnd.choices(*zip(*g.TXN_BY_TYPE[a[3]]))[0]
         ts = stamp()
         tid += 1
         cp = g.rnd.choice(accounts)[2] if t in ("TRANSFER_IN", "TRANSFER_OUT") else ""
-        out.append([f"TXN{tid:09d}", a[0], t, g.amount(t, a[5]), a[5], ts, g.rnd.choice(g.CHANNELS[t]),
-                    g.rnd.choice(["PENDING", "POSTED", "POSTED"]), cp, g.rnd.choice(g.DESC[t]), "I", ts, 0])
-    out.sort(key=lambda r: (r[11], r[0]))
+        status = g.rnd.choice(["PENDING", "POSTED", "POSTED"])
+        channel = g.rnd.choice(g.CHANNELS[t])
+        amt = g.amount(t, a[5])
+        desc = g.rnd.choice(g.DESC[t])
+        out.append([f"TXN{tid:09d}", 1, g.direction(t), a[0], t, amt, a[5], ts, channel,
+                    status, cp, desc, "I", ts, 0])
+        # A transfer to another active account in the same currency also posts the other side:
+        # same LEG_NO, opposite DIRECTION
+        other = by_number.get(cp)
+        if other and other[0] != a[0] and other[4] == "ACTIVE" and other[5] == a[5]:
+            pt = g.PAIR_TYPE[t]
+            out.append([f"TXN{tid:09d}", 1, g.direction(pt), other[0], pt, amt, a[5], ts, channel,
+                        status, a[2], desc, "I", ts, 0])
+        # A posted outgoing transfer sometimes also charges a transfer fee: leg 2 of the same transaction.
+        # Usually the fee comes off the sending account; 20% of the time it comes off another VND account
+        # of the same customer. Only the DR side exists: the bank's fee income account is not modelled.
+        if t == "TRANSFER_OUT" and status == "POSTED" and fee_rnd.random() < 0.5:
+            others = [x for x in by_cust.get(a[1], []) if x[0] != a[0]]
+            payer = fee_rnd.choice(others) if others and fee_rnd.random() < 0.2 else a
+            v = fee_rnd.randint(5, 55)
+            fee = f"{v / 25:.2f}" if payer[5] == "USD" else str(v * 1000)
+            out.append([f"TXN{tid:09d}", 2, "DR", payer[0], "FEE", fee, payer[5], ts, channel, "POSTED", "",
+                        "Transfer fee", "I", ts, 0])
+    out.sort(key=lambda r: (r[13], r[0], r[1], r[2]))
     for r in out:
         seq += 1
-        r[12] = str(seq)
+        r[14] = str(seq)
     return out
 
 
