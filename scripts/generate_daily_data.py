@@ -56,6 +56,10 @@ def write(path, header, rows):
 def load_state(state_dir, day):
     """Latest saved state strictly before `day`, else the bootstrap sample files."""
     prev = sorted(p for p in state_dir.glob("dt=*") if p.name[3:] < day.isoformat())
+    # State written before a column change (e.g. LEG_NO/DIRECTION) cannot be evolved: start from the initial files
+    while prev and read(prev[-1] / "transactions.csv")[0] != g.TXN_H:
+        print(f"ignoring {prev[-1].name}: transactions header is outdated", file=sys.stderr)
+        prev.pop()
     if prev:
         d, src = prev[-1], lambda n: prev[-1] / f"{n}.csv"
     else:
