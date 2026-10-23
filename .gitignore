@@ -19,3 +19,10 @@ profiles.yml
 
 # generated daily feeds + generator state
 data/generated/
+
+# Cloudflare Worker local dev (cache and local secrets)
+.wrangler/
+.dev.vars
+
+# Python bytecode
+__pycache__/
