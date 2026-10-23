@@ -115,7 +115,7 @@ jobs:
       - run: dbt deps
 
       - name: Relationships tests
-        run: dbt test --target prod --select "test_name:relationships" --exclude-resource-type unit_test
+        run: dbt test --target prod --select "path:models/staging,test_name:relationships" --exclude-resource-type unit_test
 
       - name: Source freshness
         run: dbt source freshness --target prod
