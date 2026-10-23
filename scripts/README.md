@@ -6,6 +6,7 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 |---|---|
 | `generate_initial_data.py` | One-off: builds the **initial load** (snapshot 2026-10-01) into `data/initial/core_banking/` |
 | `generate_daily_data.py` | Daily: builds **one day** of the 4 datasets into `data/generated/` |
+| `run_daily.sh [date]` | What the daily workflow runs: pulls the generator state from GCS, generates the date, uploads it, pushes the state back. A state saved before a column change (an outdated transactions header) is ignored and the generator starts again from `data/initial`. |
 
 ## 1. Initial data
 

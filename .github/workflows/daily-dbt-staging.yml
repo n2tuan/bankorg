@@ -1,10 +1,11 @@
 name: Daily dbt staging
 
-# Build and test the dbt staging models as each RAW load finishes.
+# Build and test the dbt staging models as each RAW load finishes, then the snapshots and marts.
 # The load tasks run at 05:00 Vietnam time, so the Cloudflare Worker bankorg-workflow-trigger starts this at
 # 05:30 (22:30 UTC the day before, see cloudflare/workflow-trigger).
 # One job per dataset: each waits for its own OK row in PRD_RAW.OPS.LOAD_LOG (up to about 2 hours, which
-# covers one monitor retry) and then builds that dataset only. The cross-table tests run once all four are done.
+# covers one monitor retry) and then builds that dataset only. The cross-table tests run once all four are done,
+# and then the snapshots (SCD2) and the core marts are built and tested on top of the new staging.
 on:
   workflow_dispatch:
     inputs:
@@ -118,3 +119,35 @@ jobs:
 
       - name: Source freshness
         run: dbt source freshness --target prod
+
+  snapshots-and-marts:
+    needs: cross-table-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r ../requirements.txt
+
+      - name: Snowflake key and profile
+        env:
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/dbt_key.p8"
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/dbt_key.p8"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/dbt_key.p8" >> "$GITHUB_ENV"
+          cp profiles.yml.example profiles.yml
+
+      - run: dbt deps
+
+      # SCD2 snapshots first (dbt orders them by dependency), then dim_* and the incremental fact_transaction
+      - name: Build snapshots and marts
+        run: dbt build --target prod --select "path:snapshots path:models/marts" --exclude-resource-type unit_test
