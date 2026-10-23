@@ -3,6 +3,7 @@
 --   1) LOAD_JOB_CONFIG: one row per load job, read by the load procedure and the monitor
 --   2) MONITOR_LOG: one row per monitor run, written by the monitor procedure
 --   3) LOAD_LOG: one row per job run, written by the load procedure (created last: it points to the two tables above)
+--   4) IS_SESSION_ALIVE: tells the load procedure and the monitor whether a logged run is still executing
 
 USE ROLE SYSADMIN;
 USE DATABASE PRD_RAW;
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS LOAD_JOB_CONFIG (
 
     -- run rules
     ALLOW_OVERWRITE       BOOLEAN       DEFAULT FALSE COMMENT 'TRUE = a manual CALL with overwrite may delete and reload a date',
-    STALE_AFTER_MINUTES   NUMBER        DEFAULT 60 COMMENT 'A PENDING / RUNNING log row older than this is treated as dead',
+    STALE_AFTER_MINUTES   NUMBER        DEFAULT 60 COMMENT 'A PENDING / RUNNING log row older than this is treated as dead, unless its session still has a running query',
 
     -- monitor / retry rules
     MAX_RETRIES           NUMBER        DEFAULT 5 COMMENT 'Attempts per date before the monitor gives up and alerts',
@@ -109,9 +110,42 @@ CREATE OR REPLACE TABLE LOAD_LOG (
     FINISHED_AT     TIMESTAMP_LTZ COMMENT 'When the attempt ended, NULL while PENDING / RUNNING',
     SQL_TEXT        VARCHAR        COMMENT 'Generated DELETE (overwrite only) and COPY INTO statements of this attempt',
     ALERTED_AT      TIMESTAMP_LTZ COMMENT 'Set by the monitor when it alerted about this row (permanent error or gave up), so it alerts once',
+    SESSION_ID      NUMBER         COMMENT 'Snowflake session that runs the attempt (CURRENT_SESSION()); a PENDING / RUNNING row whose session still has a running query is alive, however old it is',
     -- keys are informational only, Snowflake does not enforce them
     CONSTRAINT PK_LOAD_LOG PRIMARY KEY (LOG_ID),
     CONSTRAINT FK_LOAD_LOG_JOB FOREIGN KEY (JOB_ID) REFERENCES LOAD_JOB_CONFIG (JOB_ID),
     CONSTRAINT FK_LOAD_LOG_MONITOR FOREIGN KEY (MONITOR_RUN_ID) REFERENCES MONITOR_LOG (RUN_ID)
 )
 COMMENT = 'Load job run log, one row per procedure run, status updated as the run progresses';
+
+-- 4) Is a logged run still executing? -------------------------------------------
+-- A run's own CALL stays RUNNING in its session until the procedure ends, so "the session has a running
+-- query" means the run is alive. The query id of that CALL is not available inside the procedure,
+-- which is why LOAD_LOG keeps the session id. FALSE for NULL (rows written before SESSION_ID existed),
+-- for the current session (an earlier call of this session has already ended) and when the history
+-- cannot be read: the caller then falls back to the age rule (STALE_AFTER_MINUTES).
+CREATE OR REPLACE PROCEDURE IS_SESSION_ALIVE(P_SESSION_ID NUMBER)
+RETURNS BOOLEAN
+LANGUAGE SQL
+EXECUTE AS CALLER
+AS
+$$
+DECLARE
+    v_running NUMBER DEFAULT 0;
+BEGIN
+    IF (P_SESSION_ID IS NULL OR P_SESSION_ID = CURRENT_SESSION()::NUMBER) THEN
+        RETURN FALSE;
+    END IF;
+    SELECT COUNT(*) INTO :v_running
+        FROM TABLE(PRD_RAW.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(SESSION_ID => :P_SESSION_ID, RESULT_LIMIT => 10000))
+        WHERE EXECUTION_STATUS IN ('RUNNING', 'QUEUED', 'BLOCKED', 'RESUMING_WAREHOUSE');
+    RETURN v_running > 0;
+EXCEPTION
+    WHEN OTHER THEN
+        RETURN FALSE;
+END;
+$$;
+
+-- Check by hand (session id of a PENDING / RUNNING row):
+--   SELECT LOG_ID, SESSION_ID, STATUS, LOGGED_AT FROM OPS.LOAD_LOG WHERE STATUS IN ('PENDING', 'RUNNING');
+--   CALL OPS.IS_SESSION_ALIVE(<session id>);

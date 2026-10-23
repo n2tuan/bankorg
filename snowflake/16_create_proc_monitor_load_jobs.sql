@@ -6,7 +6,8 @@
 -- For every enabled job and each snapshot date with log rows in the last RETRY_WINDOW_DAYS days, the state is
 -- (a date that has no log row at all is not looked at):
 --   DONE       an OK row exists
---   RUNNING    a PENDING / RUNNING row younger than STALE_AFTER_MINUTES exists
+--   RUNNING    a PENDING / RUNNING row exists (older than STALE_AFTER_MINUTES it is closed as abandoned only
+--              when its session has no running query, see OPS.IS_SESSION_ALIVE in script 13)
 --   PERMANENT  the last attempt failed with IS_RETRYABLE = FALSE      -> alert, no retry
 --   GAVE_UP    failed attempts >= MAX_RETRIES                         -> alert, no retry
 --   WAIT       the last attempt ended less than RETRY_BACKOFF_MINUTES ago
@@ -38,7 +39,12 @@ DECLARE
     v_tz        VARCHAR DEFAULT 'Asia/Ho_Chi_Minh';
     v_run_id    NUMBER;
     v_abandoned NUMBER  DEFAULT 0;
-    v_checked   NUMBER  DEFAULT 0;
+    v_long      NUMBER  DEFAULT 0;
+    v_sess      NUMBER;
+    v_log_id    NUMBER;
+    v_stale     NUMBER;
+    v_alive     BOOLEAN;
+    v_checked  NUMBER  DEFAULT 0;
     v_cand      NUMBER  DEFAULT 0;
     v_stopped   BOOLEAN DEFAULT FALSE;
     v_summary   VARCHAR;
@@ -53,6 +59,12 @@ DECLARE
     v_job_name  VARCHAR;
     v_job_date  DATE;
     v_mail      VARCHAR DEFAULT 'not configured';
+    c_stale CURSOR FOR
+        SELECT l.LOG_ID, l.SESSION_ID, c.STALE_AFTER_MINUTES
+        FROM PRD_RAW.OPS.LOAD_LOG l
+        JOIN PRD_RAW.OPS.LOAD_JOB_CONFIG c ON l.JOB_ID = c.JOB_ID
+        WHERE l.STATUS IN ('PENDING', 'RUNNING')
+          AND l.LOGGED_AT < DATEADD(minute, -1 * c.STALE_AFTER_MINUTES, CURRENT_TIMESTAMP());
     c_retry CURSOR FOR
         SELECT JOB_NAME, SNAP FROM PRD_RAW.OPS.MONITOR_STATE_TMP WHERE ACTION = 'RETRY' ORDER BY SNAP, N_FAIL, JOB_ID;
 BEGIN
@@ -60,15 +72,25 @@ BEGIN
     INSERT INTO PRD_RAW.OPS.MONITOR_LOG (STATUS) VALUES ('RUNNING');
     SELECT MAX(RUN_ID) INTO :v_run_id FROM PRD_RAW.OPS.MONITOR_LOG WHERE STATUS = 'RUNNING';
 
-    -- 1) Runs that never finished (killed task, crash) stay PENDING / RUNNING: close them as retryable errors
-    UPDATE PRD_RAW.OPS.LOAD_LOG l
-        SET STATUS = 'ERROR', IS_RETRYABLE = TRUE, FINISHED_AT = CURRENT_TIMESTAMP(),
-            MESSAGE = 'abandoned: no result after ' || c.STALE_AFTER_MINUTES || ' minutes'
-        FROM PRD_RAW.OPS.LOAD_JOB_CONFIG c
-        WHERE l.JOB_ID = c.JOB_ID
-          AND l.STATUS IN ('PENDING', 'RUNNING')
-          AND l.LOGGED_AT < DATEADD(minute, -1 * c.STALE_AFTER_MINUTES, CURRENT_TIMESTAMP());
-    v_abandoned := SQLROWCOUNT;
+    -- 1) Runs that never finished (killed task, crash) stay PENDING / RUNNING: close them as retryable errors.
+    --    Only runs older than STALE_AFTER_MINUTES whose session has no running query any more; a long load
+    --    that is still executing stays PENDING / RUNNING (state RUNNING below) however old it is.
+    FOR s IN c_stale DO
+        -- cursor fields cannot be used as bind variables in CALL / UPDATE: copy them to variables first
+        v_log_id := s.LOG_ID;
+        v_sess   := s.SESSION_ID;
+        v_stale  := s.STALE_AFTER_MINUTES;
+        CALL PRD_RAW.OPS.IS_SESSION_ALIVE(:v_sess) INTO :v_alive;
+        IF (v_alive) THEN
+            v_long := v_long + 1;
+        ELSE
+            UPDATE PRD_RAW.OPS.LOAD_LOG
+                SET STATUS = 'ERROR', IS_RETRYABLE = TRUE, FINISHED_AT = CURRENT_TIMESTAMP(),
+                    MESSAGE = 'abandoned: no result after ' || :v_stale || ' minutes'
+                WHERE LOG_ID = :v_log_id;
+            v_abandoned := v_abandoned + 1;
+        END IF;
+    END FOR;
 
     -- 2) State of every enabled job and snapshot date that has log rows, inside its RETRY_WINDOW_DAYS
     CREATE OR REPLACE TEMPORARY TABLE PRD_RAW.OPS.MONITOR_STATE_TMP AS
@@ -164,7 +186,8 @@ BEGIN
 
     -- 5) Summary: stopped early = some RETRY dates were left for the next run (failures in a row or per-run cap)
     v_stopped := v_cand > v_tried;
-    v_summary := 'abandoned closed: ' || v_abandoned || ', retried: ' || v_tried || ' (ok ' || v_ok || ', failed ' || v_failed
+    v_summary := 'abandoned closed: ' || v_abandoned || IFF(v_long > 0, ' (' || v_long || ' still running past the stale limit, left open)', '')
+        || ', retried: ' || v_tried || ' (ok ' || v_ok || ', failed ' || v_failed
         || '), alerts: ' || v_alerts || ' (' || v_mail || ')'
         || IFF(v_stopped, ', stopped early: ' || (v_cand - v_tried) || ' date(s) left for the next run', '')
         || '. States at start: ' || COALESCE(v_states, 'none');

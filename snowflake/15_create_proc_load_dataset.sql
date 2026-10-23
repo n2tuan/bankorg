@@ -55,6 +55,8 @@ DECLARE
     v_batch      VARCHAR;
     v_seq        NUMBER DEFAULT 1;
     v_active     NUMBER DEFAULT 0;
+    v_sess       NUMBER;
+    v_alive      BOOLEAN;
     v_done       NUMBER DEFAULT 0;
     v_ready      NUMBER DEFAULT 1;
     -- target table layout
@@ -114,11 +116,25 @@ BEGIN
         END IF;
     END IF;
 
-    -- 3) Another run of this job and date still in progress (younger than the stale limit): do nothing
-    SELECT COUNT(*) INTO :v_active FROM PRD_RAW.OPS.LOAD_LOG
-        WHERE JOB_ID = :v_job_id AND SNAPSHOT_DATE = :v_snap
-          AND STATUS IN ('PENDING', 'RUNNING')
-          AND LOGGED_AT > DATEADD(minute, -1 * :v_stale, CURRENT_TIMESTAMP());
+    -- 3) Another run of this job and date still in progress: do nothing. In progress = younger than the
+    --    stale limit, or older but its session still has a running query (a long load is not dead)
+    --    (a RESULTSET, not a CURSOR: a cursor query does not take :variables without OPEN ... USING)
+    LET rs_active RESULTSET := (
+        SELECT SESSION_ID, LOGGED_AT > DATEADD(minute, -1 * :v_stale, CURRENT_TIMESTAMP()) AS YOUNG
+        FROM PRD_RAW.OPS.LOAD_LOG
+        WHERE JOB_ID = :v_job_id AND SNAPSHOT_DATE = :v_snap AND STATUS IN ('PENDING', 'RUNNING'));
+    FOR r IN rs_active DO
+        IF (r.YOUNG) THEN
+            v_active := v_active + 1;
+        ELSE
+            -- cursor fields cannot be used as bind variables in CALL: copy to a variable first
+            v_sess := r.SESSION_ID;
+            CALL PRD_RAW.OPS.IS_SESSION_ALIVE(:v_sess) INTO :v_alive;
+            IF (v_alive) THEN
+                v_active := v_active + 1;
+            END IF;
+        END IF;
+    END FOR;
     IF (v_active > 0) THEN
         RETURN 'SKIPPED: ' || P_JOB_NAME || ' ' || v_date || ' is already running';
     END IF;
@@ -126,8 +142,8 @@ BEGIN
     -- 4) Register this attempt right away as PENDING (ATTEMPT_NO 1 = first run of this date)
     SELECT COUNT(*) + 1 INTO :v_seq FROM PRD_RAW.OPS.LOAD_LOG
         WHERE JOB_ID = :v_job_id AND SNAPSHOT_DATE = :v_snap;
-    INSERT INTO PRD_RAW.OPS.LOAD_LOG (JOB_ID, MONITOR_RUN_ID, DATASET, SNAPSHOT_DATE, ATTEMPT_NO, STATUS, ROWS_LOADED, MESSAGE, BATCH_ID)
-        VALUES (:v_job_id, :P_MONITOR_RUN_ID, :v_dataset, :v_snap, :v_seq, 'PENDING', 0, 'started', :v_batch);
+    INSERT INTO PRD_RAW.OPS.LOAD_LOG (JOB_ID, MONITOR_RUN_ID, DATASET, SNAPSHOT_DATE, ATTEMPT_NO, STATUS, ROWS_LOADED, MESSAGE, BATCH_ID, SESSION_ID)
+        SELECT :v_job_id, :P_MONITOR_RUN_ID, :v_dataset, :v_snap, :v_seq, 'PENDING', 0, 'started', :v_batch, CURRENT_SESSION()::NUMBER;
 
     -- 5) Overwrite requested but not allowed for this job: permanent error, nothing is touched
     IF (:P_OVERWRITE AND NOT :v_allow_ow) THEN
