@@ -1,11 +1,9 @@
 name: Daily feed
 
 # Generate one day of core-banking data and upload it to GCS.
-# 17:30 UTC = 00:30 Vietnam time, before the 05:00 load tasks. The date defaults to yesterday in Vietnam time.
-# Not on the hour: GitHub delays or drops scheduled runs at :00.
+# Started by the Cloudflare Worker bankorg-workflow-trigger at 17:30 UTC = 00:30 Vietnam time, before the
+# 05:00 load tasks (cloudflare/workflow-trigger). The date defaults to yesterday in Vietnam time.
 on:
-  schedule:
-    - cron: "30 17 * * *"
   workflow_dispatch:
     inputs:
       date:

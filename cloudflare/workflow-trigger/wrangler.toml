@@ -1,0 +1,13 @@
+name = "bankorg-workflow-trigger"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+# UTC. Same times as the schedule: blocks in .github/workflows.
+[triggers]
+crons = [
+  "30 17 * * *",  # daily-feed.yml: 00:30 Vietnam time
+  "30 22 * * *",  # daily-dbt-staging.yml: 05:30 Vietnam time
+]
+
+[vars]
+GITHUB_REPO = "n2tuan/bankorg"
