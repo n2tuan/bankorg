@@ -9,5 +9,8 @@ crons = [
   "30 22 * * *",  # daily-dbt-staging.yml: 05:30 Vietnam time
 ]
 
+[observability]
+enabled = true
+
 [vars]
 GITHUB_REPO = "n2tuan/bankorg"
