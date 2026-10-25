@@ -70,6 +70,12 @@ Times are UTC, with Vietnam time (UTC+7) in brackets. A Cloudflare Worker, [`clo
 
 Both workflows can also be started by hand from the Actions tab, with an optional `date` input (default: yesterday in Vietnam time).
 
+## Backfill
+
+To bring RAW and the marts up to a date after the initial load, run the **Backfill** workflow (Actions tab) with `from_date` and `to_date` (inclusive). It generates, uploads, loads and builds each day in order, because the generator state and the SCD2 history both depend on the day before.
+
+Before it runs, an admin runs [`snowflake/backfill/01_grant_dbt_load.sql`](snowflake/backfill/01_grant_dbt_load.sql), which gives `DBT_ROLE` write access to RAW for the duration of the backfill. Afterwards, run [`02_revoke_dbt_load.sql`](snowflake/backfill/02_revoke_dbt_load.sql), even if the backfill failed. Stop the daily schedules (Cloudflare trigger, load tasks) while it runs.
+
 ## Deploying Snowflake
 
 `scripts/snowflake_deploy.py` runs the numbered SQL files in `snowflake/` against your account. Run it on your own machine, in a terminal: it needs a user that can use `ACCOUNTADMIN`, `SECURITYADMIN` and `SYSADMIN`.

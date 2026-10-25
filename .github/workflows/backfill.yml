@@ -1,0 +1,94 @@
+name: Backfill
+
+# One-off: generate, load and build a range of snapshot dates, one day after the other.
+# The generator state is a chain (each day builds on the day before), so the days run in order in one job:
+#   generate and upload the day (scripts/run_daily.sh) -> load its four datasets into RAW (scripts/load_day.py)
+#   -> build staging, snapshots and marts (dbt build) -> next day.
+# Before the run an admin runs snowflake/backfill/01_grant_dbt_load.sql; after it, snowflake/backfill/02_revoke_dbt_load.sql.
+# Stop the daily schedules (Cloudflare trigger, load tasks) while this runs: they would race with the same state.
+on:
+  workflow_dispatch:
+    inputs:
+      from_date:
+        description: "First snapshot date to backfill, YYYY-MM-DD"
+        required: true
+        default: "2026-10-21"
+      to_date:
+        description: "Last snapshot date to backfill, YYYY-MM-DD (inclusive)"
+        required: true
+        default: "2026-10-25"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: daily-dbt-staging
+  cancel-in-progress: false
+
+env:
+  SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+  SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+  SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+  SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
+  SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r ../requirements.txt
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/590845415587/locations/global/workloadIdentityPools/github/providers/bankorg-repo
+          service_account: gha-daily-feed@bankorg.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Snowflake key and profile
+        env:
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/dbt_key.p8"
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/dbt_key.p8"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/dbt_key.p8" >> "$GITHUB_ENV"
+          cp profiles.yml.example profiles.yml
+
+      - run: dbt deps
+
+      - name: Backfill the days in order
+        env:
+          FROM_DATE: ${{ inputs.from_date }}
+          TO_DATE: ${{ inputs.to_date }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          day=$(date -d "$FROM_DATE" +%F)
+          end=$(date -d "$TO_DATE" +%F)
+          [[ "$day" < "$end" || "$day" == "$end" ]] || { echo "from_date is after to_date" >&2; exit 1; }
+          while [[ "$day" < "$end" || "$day" == "$end" ]]; do
+            echo "::group::$day"
+            scripts/run_daily.sh "$day"
+            python3 scripts/load_day.py "$day"
+            (cd dbt && dbt build --target prod --exclude "test_name:relationships" --exclude-resource-type unit_test)
+            echo "::endgroup::"
+            day=$(date -d "$day + 1 day" +%F)
+          done
+
+      # relationships tests and source freshness, once, after the last day
+      - name: Cross-table checks
+        run: |
+          dbt test --target prod --select "path:models/staging,test_name:relationships" --exclude-resource-type unit_test
+          dbt source freshness --target prod
