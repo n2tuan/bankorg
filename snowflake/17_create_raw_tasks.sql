@@ -73,7 +73,16 @@ USE ROLE ACCOUNTADMIN;
 GRANT EXECUTE TASK ON ACCOUNT TO ROLE SYSADMIN;
 USE ROLE SYSADMIN;
 
--- 5) Test manually, then switch the schedules on -----------------------------------
+-- 5) Switch the schedules on ---------------------------------------------------------
+-- CREATE OR REPLACE TASK leaves a task suspended, so every run of this script resumes them again
+-- (resuming a task that is already started is harmless).
+ALTER TASK LOAD_BRANCHES_TASK     RESUME;
+ALTER TASK LOAD_CUSTOMERS_TASK    RESUME;
+ALTER TASK LOAD_ACCOUNTS_TASK     RESUME;
+ALTER TASK LOAD_TRANSACTIONS_TASK RESUME;
+ALTER TASK MONITOR_LOAD_JOBS_TASK RESUME;
+
+-- 6) Test by hand ---------------------------------------------------------------------
 -- Initial load of one date (the 2026-10-18 snapshot), per job:
 --   CALL OPS.LOAD_DATASET('LOAD_BRANCHES',     '2026-10-18'::DATE);
 --   CALL OPS.LOAD_DATASET('LOAD_CUSTOMERS',    '2026-10-18'::DATE);
@@ -88,9 +97,5 @@ USE ROLE SYSADMIN;
 --   SELECT * FROM OPS.LOAD_LOG ORDER BY LOG_ID DESC;
 --   SELECT * FROM OPS.MONITOR_LOG ORDER BY RUN_ID DESC;
 --   SELECT * FROM TABLE(INFORMATION_SCHEMA.TASK_HISTORY(TASK_NAME => 'LOAD_BRANCHES_TASK')) ORDER BY SCHEDULED_TIME DESC;
--- Enable the daily schedules (tasks are created suspended):
---   ALTER TASK LOAD_BRANCHES_TASK     RESUME;
---   ALTER TASK LOAD_CUSTOMERS_TASK    RESUME;
---   ALTER TASK LOAD_ACCOUNTS_TASK     RESUME;
---   ALTER TASK LOAD_TRANSACTIONS_TASK RESUME;
---   ALTER TASK MONITOR_LOAD_JOBS_TASK RESUME;
+-- Stop the schedules (e.g. before a reset):
+--   ALTER TASK LOAD_BRANCHES_TASK     SUSPEND;   (same for the other four tasks)

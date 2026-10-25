@@ -126,10 +126,15 @@ models:
     description: >
       Latest daily snapshot of accounts, typed, cleaned and deduplicated per account_id.
       Input of the accounts SCD2 snapshot (see ADR 0001).
+      The accounts feed also carries the bank's own accounts (CASH, INTEREST_EXPENSE, FEE_INCOME), which have
+      no customer: they are the other side of deposits, withdrawals, interest, fees and opening balances (ADR 0004).
     data_tests:
       - dbt_utils.expression_is_true:
           arguments:
             expression: "close_date is null or close_date >= open_date"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "(customer_id is null) = (account_type in ('CASH', 'INTEREST_EXPENSE', 'FEE_INCOME'))"
     columns:
       - name: account_id
         description: Upper-cased, trimmed business key of the account.
@@ -141,9 +146,11 @@ models:
         config:
           meta: {pii: identifier}
       - name: customer_id
-        description: Owner of the account.
+        description: Owner of the account; empty for the bank's own accounts.
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                where: "account_type not in ('CASH', 'INTEREST_EXPENSE', 'FEE_INCOME')"
           - relationships:
               arguments:
                 to: ref('stg_core_banking__customers')
@@ -157,11 +164,11 @@ models:
                 to: ref('stg_core_banking__branches')
                 field: branch_code
       - name: account_type
-        description: Account type.
+        description: Account type. SAVINGS, CHECKING and LOAN belong to customers; CASH, INTEREST_EXPENSE and FEE_INCOME are the bank's own accounts. Cards are a later phase.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["SAVINGS", "CHECKING", "LOAN", "CREDIT_CARD"]
+                values: ["SAVINGS", "CHECKING", "LOAN", "CASH", "INTEREST_EXPENSE", "FEE_INCOME"]
       - name: account_status
         description: Account status.
         data_tests:
@@ -169,13 +176,15 @@ models:
               arguments:
                 values: ["ACTIVE", "DORMANT", "FROZEN", "CLOSED"]
       - name: currency
-        description: Currency code.
+        description: Currency code. The project is VND only; another currency fails this test instead of being summed with VND.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["VND", "USD"]
+                values: ["VND"]
       - name: current_balance
-        description: Balance on the snapshot date. Not part of row_hash, it changes daily.
+        description: >
+          Balance on the snapshot date: the sum of the account's POSTED credits minus its debits (a loan is negative).
+          Not part of row_hash, it changes daily.
         data_tests:
           - cast_not_lost:
               arguments:
@@ -282,7 +291,13 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ["DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
+                values: ["OPENING_BALANCE", "DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
+      - name: currency
+        description: Currency code. VND only.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["VND"]
       - name: transaction_status
         description: Transaction status.
         data_tests:

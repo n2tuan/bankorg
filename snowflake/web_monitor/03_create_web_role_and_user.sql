@@ -21,13 +21,15 @@ GRANT SELECT ON VIEW PRD_RAW.OPS.V_LOAD_STATUS_PUBLIC TO ROLE WEB_ROLE;
 -- Service user with key-pair authentication ----------------------------------
 USE ROLE SECURITYADMIN;
 
--- Paste the body of the web public key between the quotes (no BEGIN/END lines).
+-- {{ WEB_USER_PUBLIC_KEY }} is the body of the web public key (no BEGIN/END lines); scripts/snowflake_deploy.py
+-- (--with web) replaces it with the value you give it when it runs.
 -- The private key goes only into the Vercel environment variables, never into the repo.
 CREATE USER IF NOT EXISTS WEB_USER
     TYPE = SERVICE
     DEFAULT_ROLE = WEB_ROLE
     DEFAULT_WAREHOUSE = WEB_WH
-    RSA_PUBLIC_KEY = '<paste public key here>';
+    RSA_PUBLIC_KEY = '{{ WEB_USER_PUBLIC_KEY }}';
+ALTER USER WEB_USER SET RSA_PUBLIC_KEY = '{{ WEB_USER_PUBLIC_KEY }}';
 
 GRANT ROLE WEB_ROLE TO USER WEB_USER;
 

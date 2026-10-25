@@ -33,9 +33,12 @@ fi
 # 2) Generate the day
 python3 "$REPO/scripts/generate_daily_data.py" --date "$DATE"
 
-# 3) Upload the CSVs, then the markers (skips a dataset already published)
+# 3) Check the day is correct double-entry (balanced legs, balances = postings, VND only); stop before the upload if not
+python3 "$REPO/scripts/check_feed.py" --date "$DATE"
+
+# 4) Upload the CSVs, then the markers (skips a dataset already published)
 "$REPO/scripts/upload_to_gcs.sh" --date "$DATE"
 
-# 4) Push the state back
+# 5) Push the state back
 gcloud storage rsync --recursive "$STATE_DIR" "$STATE_URI"
 echo "run_daily: done $DATE"

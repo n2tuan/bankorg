@@ -97,7 +97,7 @@ sources:
           - name: ACCOUNT_NUMBER
             description: Account number.
           - name: ACCOUNT_TYPE
-            description: Account type, e.g. SAVINGS / CHECKING / LOAN / CREDIT_CARD.
+            description: Account type. SAVINGS / CHECKING / LOAN for customers; CASH / INTEREST_EXPENSE / FEE_INCOME for the bank's own accounts (ADR 0004).
           - name: ACCOUNT_STATUS
             description: Account status, e.g. ACTIVE / DORMANT / FROZEN / CLOSED.
           - name: CURRENCY
@@ -132,7 +132,7 @@ sources:
           - name: ACCOUNT_ID
             description: Links to ACCOUNTS.ACCOUNT_ID.
           - name: TRANSACTION_TYPE
-            description: Type, e.g. DEPOSIT / WITHDRAWAL / TRANSFER_IN / TRANSFER_OUT / FEE / INTEREST.
+            description: Type, e.g. OPENING_BALANCE / DEPOSIT / WITHDRAWAL / TRANSFER_IN / TRANSFER_OUT / FEE / INTEREST.
           - name: AMOUNT
             description: Amount as text.
           - name: CURRENCY

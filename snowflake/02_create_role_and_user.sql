@@ -17,11 +17,14 @@ GRANT USAGE, OPERATE ON WAREHOUSE DBT_WH TO ROLE DBT_ROLE;
 -- Service user with key-pair authentication ----------------------------------
 USE ROLE SECURITYADMIN;
 
--- Paste the body of bankorg_dbt.pub between the quotes (no BEGIN/END lines).
+-- {{ DBT_USER_PUBLIC_KEY }} is the body of bankorg_dbt.pub (no BEGIN/END lines); scripts/snowflake_deploy.py
+-- replaces it with the value you give it when it runs. The key is set again on every run, so a rotated key
+-- is picked up and a user that already exists keeps no stale key.
 CREATE USER IF NOT EXISTS DBT_USER
     TYPE = SERVICE
     DEFAULT_ROLE = DBT_ROLE
     DEFAULT_WAREHOUSE = DBT_WH
-    RSA_PUBLIC_KEY = '<paste public key here>';
+    RSA_PUBLIC_KEY = '{{ DBT_USER_PUBLIC_KEY }}';
+ALTER USER DBT_USER SET RSA_PUBLIC_KEY = '{{ DBT_USER_PUBLIC_KEY }}';
 
 GRANT ROLE DBT_ROLE TO USER DBT_USER;

@@ -71,7 +71,9 @@ WHEN NOT MATCHED THEN INSERT (
 
 -- 2) Monitor run log ---------------------------------------------------------
 -- One row per run of the monitor procedure (OPS.MONITOR_LOAD_JOBS): what it checked, retried and alerted.
-CREATE OR REPLACE TABLE MONITOR_LOG (
+-- IF NOT EXISTS: running this script again must keep the log (a replaced log would make the loader load a
+-- date a second time and duplicate its RAW rows).
+CREATE TABLE IF NOT EXISTS MONITOR_LOG (
     RUN_ID            NUMBER AUTOINCREMENT COMMENT 'Monitor run number',
     STARTED_AT        TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT 'When the monitor run started',
     FINISHED_AT       TIMESTAMP_LTZ COMMENT 'When the run ended, NULL while running or if it crashed',
@@ -93,7 +95,8 @@ COMMENT = 'Monitor run log, one row per run of MONITOR_LOAD_JOBS';
 -- 3) Run log -----------------------------------------------------------------
 -- One row per load procedure run (also for SKIPPED and ERROR runs). The procedure inserts the row as
 -- PENDING when it starts, sets RUNNING when it begins loading, then updates it to OK / SKIPPED / ERROR.
-CREATE OR REPLACE TABLE LOAD_LOG (
+-- IF NOT EXISTS for the same reason as MONITOR_LOG: LOAD_LOG is what stops a date from being loaded twice.
+CREATE TABLE IF NOT EXISTS LOAD_LOG (
     LOG_ID          NUMBER AUTOINCREMENT,
     JOB_ID          NUMBER NOT NULL COMMENT 'Job that produced this run, FK to LOAD_JOB_CONFIG.JOB_ID',
     MONITOR_RUN_ID  NUMBER         COMMENT 'Monitor run that started this attempt, FK to MONITOR_LOG.RUN_ID; NULL = started by the load task or by hand',

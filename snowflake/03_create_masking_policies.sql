@@ -65,8 +65,25 @@ CREATE MASKING POLICY IF NOT EXISTS MASK_PII_DATE AS (val DATE) RETURNS DATE ->
     END;
 
 -- Link the policies to the tag (once; dbt never touches this) -----------------------
-ALTER TAG PII SET MASKING POLICY MASK_PII_STRING;
-ALTER TAG PII SET MASKING POLICY MASK_PII_DATE;
+-- Attach each policy only when the tag does not carry it yet, so this script can run again: attaching a
+-- policy a second time is not guaranteed to be accepted.
+EXECUTE IMMEDIATE $$
+DECLARE
+    v_string NUMBER DEFAULT 0;
+    v_date   NUMBER DEFAULT 0;
+BEGIN
+    SELECT COUNT_IF(POLICY_NAME = 'MASK_PII_STRING'), COUNT_IF(POLICY_NAME = 'MASK_PII_DATE')
+        INTO :v_string, :v_date
+        FROM TABLE(PRD_GOVERNANCE.INFORMATION_SCHEMA.POLICY_REFERENCES(
+            REF_ENTITY_NAME => 'PRD_GOVERNANCE.MASKING.PII', REF_ENTITY_DOMAIN => 'TAG'));
+    IF (v_string = 0) THEN
+        ALTER TAG PRD_GOVERNANCE.MASKING.PII SET MASKING POLICY PRD_GOVERNANCE.MASKING.MASK_PII_STRING;
+    END IF;
+    IF (v_date = 0) THEN
+        ALTER TAG PRD_GOVERNANCE.MASKING.PII SET MASKING POLICY PRD_GOVERNANCE.MASKING.MASK_PII_DATE;
+    END IF;
+END;
+$$;
 
 -- dbt only sets the tag on the columns of the views/tables it builds -------------------
 GRANT USAGE ON DATABASE PRD_GOVERNANCE TO ROLE DBT_ROLE;

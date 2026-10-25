@@ -3,13 +3,25 @@
 Columns match snowflake/12-14 source columns (no load-metadata columns).
 All data is fake. Deterministic: same SEED -> same files.
 
+The data is double-entry (ADR 0004), VND only, no cards:
+  * three internal accounts of the bank (CASH, INTEREST_EXPENSE, FEE_INCOME) are the other side of every
+    deposit, withdrawal, interest, fee and opening balance;
+  * every account starts with an OPENING_BALANCE posting, so a balance is always the sum of its postings;
+  * transactions are simulated in time order: a deposit account never goes below 0, a loan is never overpaid,
+    a transfer that cannot be paid becomes FAILED, and a CLOSED account ends with a posting that empties it;
+  * CURRENT_BALANCE of every account is computed from the POSTED postings (scripts/ledger.py).
+
 Usage: python3 scripts/generate_initial_data.py
 """
 import csv
 import json
 import random
+import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ledger as L  # noqa: E402
 
 SEED = 20261018
 N_CUSTOMERS = 300
@@ -75,18 +87,22 @@ def customers(branches):
 
 
 def accounts(custs, branches):
+    """Internal accounts first, then the customers' accounts.
+
+    CURRENT_BALANCE of a customer account is its OPENING balance here (signed: a loan is negative);
+    main() replaces it with the balance computed from the postings.
+    """
     codes = [b["BRANCH_CODE"] for b in branches]
-    rows, n = [], 0
+    rows, n = L.internal_account_rows(), len(L.INTERNAL_ACCOUNTS)
     for c in custs:
         cust_id, status, home, c_open = c[0], c[13], c[10], date.fromisoformat(c[14])
         k = rnd.choices([1, 2, 3], [50, 35, 15])[0]
-        types = ["CHECKING"] + rnd.sample(["SAVINGS", "LOAN", "CREDIT_CARD"], k - 1) if k > 1 else \
+        types = ["CHECKING"] + rnd.sample(["SAVINGS", "LOAN"], k - 1) if k > 1 else \
                 [rnd.choice(["CHECKING", "SAVINGS"])]
         for t in types:
             n += 1
             open_d = rand_date(c_open, min(c_open + timedelta(days=400), date(2026, 9, 30)))
             br = home if rnd.random() < 0.8 else rnd.choice(codes)
-            cur = "USD" if t in ("CHECKING", "SAVINGS") and rnd.random() < 0.05 else "VND"
             if status == "CLOSED":
                 st = "CLOSED"
             else:
@@ -96,26 +112,18 @@ def accounts(custs, branches):
                 close = rand_date(max(open_d, date(2026, 7, 1)), date(2026, 9, 30)).isoformat()
                 if date.fromisoformat(close) < open_d:
                     close = open_d.isoformat()
-            limit = rate = ""
-            if cur == "USD":
-                bal = round(rnd.uniform(200, 20000), 2)
-            elif t == "CHECKING":
+            rate = ""
+            if t == "CHECKING":
                 bal = rnd.randint(500, 150000) * 1000
             elif t == "SAVINGS":
                 bal = rnd.randint(5000, 2000000) * 1000
                 rate = f"{rnd.choice([0.03, 0.035, 0.045, 0.055, 0.065]):.4f}"
-            elif t == "LOAN":
+            else:
                 bal = -rnd.randint(20000, 2000000) * 1000          # outstanding principal
                 rate = f"{rnd.uniform(0.08, 0.12):.4f}"
-            else:
-                limit = rnd.choice([20, 50, 100, 200]) * 1_000_000
-                bal = -rnd.randint(0, limit // 1000) * 1000         # amount owed
-            if st == "CLOSED":
-                bal = 0
             rows.append([
-                f"ACC{n:07d}", cust_id, f"{rnd.randint(10**9, 10**10 - 1)}", t, st, cur,
-                f"{bal:.2f}" if cur == "USD" else str(bal), limit, rate, br,
-                open_d.isoformat(), close,
+                f"ACC{n:07d}", cust_id, f"{rnd.randint(10**9, 10**10 - 1)}", t, st, "VND",
+                str(bal), "", rate, br, open_d.isoformat(), close,
             ])
     return rows
 
@@ -124,41 +132,56 @@ TXN_BY_TYPE = {
     "CHECKING": [("DEPOSIT", 20), ("WITHDRAWAL", 25), ("TRANSFER_IN", 20), ("TRANSFER_OUT", 25), ("FEE", 10)],
     "SAVINGS": [("DEPOSIT", 45), ("WITHDRAWAL", 20), ("INTEREST", 35)],
     "LOAN": [("DEPOSIT", 80), ("FEE", 20)],            # repayments / fees
-    "CREDIT_CARD": [("WITHDRAWAL", 80), ("DEPOSIT", 10), ("FEE", 10)],  # purchases / payment / fee
 }
 CHANNELS = {
     "DEPOSIT": ["BRANCH", "ATM", "MOBILE", "ONLINE"], "WITHDRAWAL": ["ATM", "BRANCH", "MOBILE", "ONLINE"],
     "TRANSFER_IN": ["MOBILE", "ONLINE"], "TRANSFER_OUT": ["MOBILE", "ONLINE", "BRANCH"],
-    "FEE": ["BRANCH"], "INTEREST": ["BRANCH"],
+    "FEE": ["BRANCH"], "INTEREST": ["BRANCH"], "OPENING_BALANCE": ["BRANCH"],
 }
 DESC = {
     "DEPOSIT": ["Cash deposit", "Salary", "Loan repayment"], "WITHDRAWAL": ["ATM withdrawal", "POS purchase", "Online payment"],
     "TRANSFER_IN": ["Incoming transfer"], "TRANSFER_OUT": ["Outgoing transfer", "Bill payment"],
     "FEE": ["Monthly maintenance fee", "SMS banking fee"], "INTEREST": ["Interest credit"],
+    "OPENING_BALANCE": ["Opening balance"],
 }
-
-
-def amount(ttype, cur):
-    base = {"DEPOSIT": (50, 30000), "WITHDRAWAL": (20, 10000), "TRANSFER_IN": (50, 20000),
-            "TRANSFER_OUT": (50, 20000), "FEE": (5, 55), "INTEREST": (10, 3000)}[ttype]
-    v = rnd.randint(*base)
-    return f"{v / 25:.2f}" if cur == "USD" else str(v * 1000)  # USD ~ VND/25000
-
-
-CREDIT_TYPES = {"DEPOSIT", "TRANSFER_IN", "INTEREST"}   # credit the account; every other type debits it
 PAIR_TYPE = {"TRANSFER_OUT": "TRANSFER_IN", "TRANSFER_IN": "TRANSFER_OUT"}
 
 
-def direction(ttype):
-    return "CR" if ttype in CREDIT_TYPES else "DR"
+def amount(ttype, cur="VND"):
+    base = {"DEPOSIT": (50, 30000), "WITHDRAWAL": (20, 10000), "TRANSFER_IN": (50, 20000),
+            "TRANSFER_OUT": (50, 20000), "FEE": (5, 55), "INTEREST": (10, 3000)}[ttype]
+    return str(rnd.randint(*base) * 1000)
 
 
 def transactions(accts):
-    open_accts = [a for a in accts]
-    by_number = {a[2]: a for a in accts}
-    rows, tid, seq = [], 0, 0
-    for a in open_accts:
-        acc_id, a_type, st, cur, open_d, close_d = a[0], a[3], a[4], a[5], date.fromisoformat(a[10]), a[11]
+    """All postings of the initial history: opening balances, simulated activity, closing postings."""
+    cust = [a for a in accts if a[1]]
+    types = {a[0]: a[3] for a in accts}
+    # accounts a transfer can go to: active deposit accounts of customers
+    pool = [a for a in cust if a[4] == "ACTIVE" and a[3] in L.DEPOSIT_TYPES]
+    rows_by_rank = []        # (change_ts, rank, tid, leg_no, direction, row); rank 0 opening, 1 activity, 2 closing
+    tid = 0
+
+    def emit(rank, tid_, leg_rows):
+        for r in leg_rows:
+            rows_by_rank.append((r[13], rank, tid_, r[1], r[2], r))
+
+    # 1) opening balances, posted at 00:00:00 of the open date
+    opening = {}
+    for a in cust:
+        amt = int(a[6])
+        opening[a[0]] = amt
+        if amt == 0:
+            continue
+        tid += 1
+        dr, cr = L.postings("OPENING_BALANCE", a[0], amount=amt)
+        ts = a[10] + " 00:00:00"
+        emit(0, tid, L.leg_rows(f"TXN{tid:09d}", 1, dr, cr, amt, ts, "BRANCH", "POSTED", "Opening balance"))
+
+    # 2) candidate activity
+    cands = []
+    for a in cust:
+        acc_id, a_type, st, open_d, close_d = a[0], a[3], a[4], date.fromisoformat(a[10]), a[11]
         if st in ("DORMANT", "FROZEN") and rnd.random() < 0.8:
             continue
         lo = max(TXN_START, open_d)
@@ -168,35 +191,58 @@ def transactions(accts):
         for _ in range(rnd.randint(2, 18)):
             ttype = rnd.choices(*zip(*[(t, w) for t, w in TXN_BY_TYPE[a_type]]))[0]
             day = rand_date(lo, hi)
-            ts = datetime.combine(day, datetime.min.time()) + timedelta(seconds=rnd.randint(0, 86399))
+            ts = L.ts_string(day, rnd.randint(1, 86398))       # strictly between the opening and closing postings
             tid += 1
-            seq += 1
+            other = None
+            if ttype in PAIR_TYPE:
+                others = [x for x in pool if x[0] != acc_id and date.fromisoformat(x[10]) <= day]
+                if others:
+                    other = rnd.choice(others)
+                else:
+                    ttype = "DEPOSIT"                          # nobody to transfer with: a cash deposit instead
             age = (SNAPSHOT_DATE - day).days
-            status = "POSTED" if age > 1 else rnd.choice(["PENDING", "POSTED"])
+            status = "POSTED" if age > 1 or st == "CLOSED" else rnd.choice(["PENDING", "POSTED"])
             if rnd.random() < 0.02:
                 status = "FAILED"
-            cp = ""
-            if ttype in ("TRANSFER_IN", "TRANSFER_OUT"):
-                cp = rnd.choice(accts)[2]
-            stamp = ts.strftime("%Y-%m-%d %H:%M:%S")
-            amt = amount(ttype, cur)           # same order of random draws as before the pair legs existed
-            channel, desc = rnd.choice(CHANNELS[ttype]), rnd.choice(DESC[ttype])
-            rows.append([
-                f"TXN{tid:09d}", 1, direction(ttype), acc_id, ttype, amt, cur, stamp,
-                channel, status, cp, desc, "I", stamp, seq,
-            ])
-            # A transfer between two accounts in the same currency also posts the other side, with the same
-            # LEG_NO and the opposite DIRECTION. It is added right after the first side and gets its own seq below.
-            other = by_number.get(cp)
-            if other and other[0] != acc_id and other[5] == cur:
-                rows.append([
-                    f"TXN{tid:09d}", 1, direction(PAIR_TYPE[ttype]), other[0], PAIR_TYPE[ttype], amt, cur, stamp,
-                    channel, status, a[2], desc, "I", stamp, seq,
-                ])
-    rows.sort(key=lambda r: (r[13], r[14]))     # stable: a pair stays right after its first side
-    for i, r in enumerate(rows, 1):        # renumber CHANGE_SEQ in change order
+            cands.append({"tid": tid, "ts": ts, "acct": a, "ttype": ttype, "other": other, "status": status,
+                          "amt": int(amount(ttype)), "channel": rnd.choice(CHANNELS[ttype]),
+                          "desc": rnd.choice(DESC[ttype])})
+
+    # 3) replay in time order so the balance rules hold at every moment
+    room = L.Room(types, opening, credits_add=True)
+    for c in sorted(cands, key=lambda c: (c["ts"], c["tid"])):
+        a, other, ttype, status, amt = c["acct"], c["other"], c["ttype"], c["status"], c["amt"]
+        if status == "POSTED" and a[3] == "LOAN" and ttype == "DEPOSIT":
+            amt = min(amt, room.room(a[0]))                   # a repayment never exceeds the debt left
+            if amt <= 0:
+                status, amt = "FAILED", c["amt"]
+        dr, cr = L.postings(ttype, a[0], other[0] if other else None, amt, a[2], other[2] if other else "")
+        if status == "POSTED":
+            sides = [(dr[0], "DR", amt), (cr[0], "CR", amt)]
+            if room.fits(sides):
+                room.apply(sides)
+            else:
+                status = "FAILED"                              # insufficient funds
+        emit(1, c["tid"], L.leg_rows(f"TXN{c['tid']:09d}", 1, dr, cr, amt, c["ts"], c["channel"], status, c["desc"]))
+
+    # 4) a CLOSED account ends with a posting that empties it, at 23:59:59 of the close date
+    for a in cust:
+        if a[4] != "CLOSED":
+            continue
+        bal = room.bal.get(a[0], 0)
+        if bal == 0:
+            continue
+        tid += 1
+        ttype = "WITHDRAWAL" if bal > 0 else "DEPOSIT"         # a loan is paid off, a deposit account withdrawn
+        dr, cr = L.postings(ttype, a[0])
+        ts = a[11] + " 23:59:59"
+        emit(2, tid, L.leg_rows(f"TXN{tid:09d}", 1, dr, cr, abs(bal), ts, "BRANCH", "POSTED", "Account closure"))
+
+    rows_by_rank.sort(key=lambda x: x[:5])
+    out = [x[5] for x in rows_by_rank]
+    for i, r in enumerate(out, 1):        # CHANGE_SEQ in change order
         r[14] = i
-    return rows
+    return out
 
 
 CUST_H = ["CUSTOMER_ID", "FIRST_NAME", "LAST_NAME", "DATE_OF_BIRTH", "NATIONAL_ID", "EMAIL", "PHONE",
@@ -214,6 +260,13 @@ if __name__ == "__main__":
     cu = customers(br)
     ac = accounts(cu, br)
     tx = transactions(ac)
+    bal = L.balances(tx)
+    for a in ac:                           # the balance of an account is the sum of its postings
+        a[6] = str(bal.get(a[0], 0))
+    # file names carry the row count: drop the files of an earlier run
+    for name in ("customers", "accounts", "transactions"):
+        for old in (ROOT / name).glob(f"{name}_original_*.csv"):
+            old.unlink()
     write_csv(ROOT / "customers" / f"customers_original_{len(cu)}.csv", CUST_H, cu)
     write_csv(ROOT / "accounts" / f"accounts_original_{len(ac)}.csv", ACC_H, ac)
     write_csv(ROOT / "transactions" / f"transactions_original_{len(tx)}.csv", TXN_H, tx)
@@ -224,4 +277,3 @@ if __name__ == "__main__":
         (ROOT / name / "_SUCCESS.json").write_text(json.dumps(
             {"dataset": name, "snapshot_date": str(SNAPSHOT_DATE), "based_on": None,
              "file": f"{name}_original_{n}.csv", "rows": n}, indent=2) + "\n")
-

@@ -10,9 +10,14 @@ Output (mirrors the GCS layout in snowflake/14_create_gcs_integration.sql):
   <out>/core_banking/<dataset>/snapshot_date=YYYY-MM-DD/_SUCCESS.json  (per-dataset readiness marker)
 Upload the CSV first and its _SUCCESS.json last; each dataset can be uploaded and loaded on its own.
 branches/customers/accounts = full snapshot of the day; transactions = CDC delta (I/U/D events).
-A transfer posts both sides (DIRECTION DR and CR, same LEG_NO). A posted outgoing transfer sometimes has a
-second leg (LEG_NO 2, a transfer fee, usually on the sending account, sometimes on another account of the same
-customer); only its DR side exists. The initial files only have LEG_NO 1.
+
+The data is double-entry, VND only (ADR 0004, scripts/ledger.py): every leg posts a DR and a CR side, the bank's
+internal accounts (CASH, INTEREST_EXPENSE, FEE_INCOME) are the other side of deposits, withdrawals, interest and
+fees. A new account starts with an OPENING_BALANCE posting; an account that closes ends with a posting that
+empties it. A posted outgoing transfer sometimes has a second leg (LEG_NO 2, a transfer fee, usually on the
+sending account, sometimes on another account of the same customer). CURRENT_BALANCE of every account is
+recomputed from the POSTED postings, so a reversal or a delete gives the money back. A posting that would take a
+deposit account below 0 or overpay a loan becomes FAILED. scripts/check_feed.py verifies all of this.
 
 Usage:
   python3 scripts/generate_daily_data.py --date 2026-10-19
@@ -26,11 +31,12 @@ import json
 import random
 import shutil
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_initial_data as g  # reuse value generators and column headers
+import ledger as L
 
 REPO = Path(__file__).resolve().parents[1]
 INITIAL = REPO / "data" / "initial" / "core_banking"
@@ -53,12 +59,18 @@ def write(path, header, rows):
         w.writerows(rows)
 
 
+def state_is_current(d):
+    """A state from before a layout change (header, internal accounts) cannot be evolved."""
+    if read(d / "transactions.csv")[0] != g.TXN_H:
+        return False
+    return any(r[1] == "" for r in read(d / "accounts.csv")[1:])
+
+
 def load_state(state_dir, day):
     """Latest saved state strictly before `day`, else the bootstrap sample files."""
     prev = sorted(p for p in state_dir.glob("dt=*") if p.name[3:] < day.isoformat())
-    # State written before a column change (e.g. LEG_NO/DIRECTION) cannot be evolved: start from the initial files
-    while prev and read(prev[-1] / "transactions.csv")[0] != g.TXN_H:
-        print(f"ignoring {prev[-1].name}: transactions header is outdated", file=sys.stderr)
+    while prev and not state_is_current(prev[-1]):
+        print(f"ignoring {prev[-1].name}: state layout is outdated", file=sys.stderr)
         prev.pop()
     if prev:
         d, src = prev[-1], lambda n: prev[-1] / f"{n}.csv"
@@ -116,62 +128,69 @@ def evolve_customers(rows, branches, day):
     return rows + new
 
 
-def evolve_accounts(rows, customers, day):
+def evolve_accounts(rows, customers, day, balance, busy):
+    """Open accounts for new customers, sometimes an extra one, change some statuses.
+
+    Returns (rows, openings, closing):
+      openings {account_id: amount}  accounts opened today; txn_events posts their OPENING_BALANCE
+      closing  {account_id: balance} accounts closed today; txn_events posts the posting that empties them
+    An account with a PENDING leg (`busy`) is not closed today. CURRENT_BALANCE is set by main() at the end.
+    """
     cust_br = {c[0]: c[10] for c in customers}
     existing_ids = {r[1] for r in rows}
     nxt = max(int(r[0][3:]) for r in rows)
-    codes = sorted(set(cust_br.values()))
+    openings, closing, opened_today = {}, {}, set()
     for c in customers:
         if c[0] in existing_ids:
             continue
         # brand-new customer: open a checking account today (+ sometimes a savings)
         for t in ["CHECKING"] + (["SAVINGS"] if g.rnd.random() < 0.4 else []):
             nxt += 1
-            rows.append([f"ACC{nxt:07d}", c[0], str(g.rnd.randint(10**9, 10**10 - 1)), t, "ACTIVE", "VND",
-                         str(g.rnd.randint(1, 50) * 1_000_000), "",
-                         "0.0450" if t == "SAVINGS" else "", c[10], day.isoformat(), ""])
-    # existing customer opens an extra account
+            acc_id = f"ACC{nxt:07d}"
+            rows.append([acc_id, c[0], str(g.rnd.randint(10**9, 10**10 - 1)), t, "ACTIVE", "VND",
+                         "0", "", "0.0450" if t == "SAVINGS" else "", c[10], day.isoformat(), ""])
+            openings[acc_id] = g.rnd.randint(1, 50) * 1_000_000
+            opened_today.add(acc_id)
+    # existing customer opens an extra savings account
     for c in g.rnd.sample(customers, 2):
         if c[13] == "ACTIVE" and c[0] in existing_ids:
             nxt += 1
-            rows.append([f"ACC{nxt:07d}", c[0], str(g.rnd.randint(10**9, 10**10 - 1)),
-                         g.rnd.choice(["SAVINGS", "CREDIT_CARD"]), "ACTIVE", "VND",
-                         "0", "50000000", "", c[10], day.isoformat(), ""])
-    # status changes
-    for r in g.rnd.sample(rows, max(1, len(rows) // 80)):
+            acc_id = f"ACC{nxt:07d}"
+            rows.append([acc_id, c[0], str(g.rnd.randint(10**9, 10**10 - 1)), "SAVINGS", "ACTIVE", "VND",
+                         "0", "", "0.0450", c[10], day.isoformat(), ""])
+            openings[acc_id] = g.rnd.randint(1, 50) * 1_000_000
+            opened_today.add(acc_id)
+    # status changes (customer accounts only; the bank's own accounts never change)
+    cand = [r for r in rows if r[1] and r[0] not in opened_today]
+    for r in g.rnd.sample(cand, max(1, len(cand) // 80)):
         if r[4] == "CLOSED":
             continue
-        r[4] = g.rnd.choice(["ACTIVE", "DORMANT", "FROZEN", "CLOSED"])
-        if r[4] == "CLOSED":
-            r[11], r[6] = day.isoformat(), "0"
-    return rows
+        new_status = g.rnd.choice(["ACTIVE", "DORMANT", "FROZEN", "CLOSED"])
+        if new_status == "CLOSED":
+            if r[0] in busy:
+                continue                          # money still on its way: close it another day
+            r[4], r[11] = "CLOSED", day.isoformat()
+            closing[r[0]] = balance.get(r[0], 0)
+        else:
+            r[4] = new_status
+    return rows, openings, closing
 
 
-def apply_balance(accounts, txns_today):
-    """Move CURRENT_BALANCE with today's POSTED events (a CR side adds, a DR side subtracts)."""
-    by_id = {a[0]: a for a in accounts}
-    for t in txns_today:
-        if t[9] != "POSTED" or t[12] == "D":
-            continue
-        a = by_id.get(t[3])
-        if not a or a[4] == "CLOSED":
-            continue
-        amt = float(t[5]) * (1 if t[2] == "CR" else -1)
-        bal = float(a[6]) + amt
-        a[6] = f"{bal:.2f}" if a[5] == "USD" else str(int(bal))
-
-
-def txn_events(state_txns, accounts, day):
+def txn_events(state_txns, accounts, day, openings, closing, balance):
     """Today's CDC events: U for older PENDING, new I events, a few reversals / one delete.
 
     A leg is (transaction_id, leg_no); its sides (DR and CR) always change together.
+    `balance` is the balance of every account at the start of the day. A posting is only POSTED when the
+    accounts can take it (L.Room); otherwise it is FAILED.
     """
     seq = max((int(r[14]) for r in state_txns), default=0)
-    ts0 = datetime.combine(day, datetime.min.time())
     out = []
+    types = {a[0]: a[3] for a in accounts}
+    status_of = {a[0]: a[4] for a in accounts}
+    room = L.Room(types, balance, credits_add=False)
 
     def stamp(lo=0, hi=86399):
-        return (ts0 + timedelta(seconds=g.rnd.randint(lo, hi))).strftime("%Y-%m-%d %H:%M:%S")
+        return L.ts_string(day, g.rnd.randint(lo, hi))
 
     def change(sides, status, change_type, ts):
         for r in sides:
@@ -181,61 +200,98 @@ def txn_events(state_txns, accounts, day):
             n[12], n[13] = change_type, ts
             out.append(n)
 
-    # current state per leg = last event of each side
+    tid = max(int(r[0][3:]) for r in state_txns)
+    # accounts opened today start with an OPENING_BALANCE; accounts closed today end with a posting that empties them
+    for acc_id, amt in openings.items():
+        tid += 1
+        dr, cr = L.postings("OPENING_BALANCE", acc_id, amount=amt)
+        out += L.leg_rows(f"TXN{tid:09d}", 1, dr, cr, amt, L.ts_string(day, 0), "BRANCH", "POSTED", "Opening balance")
+        room.credit_now(acc_id, amt)
+    for acc_id, bal in closing.items():
+        if bal == 0:
+            continue
+        tid += 1
+        ttype = "WITHDRAWAL" if bal > 0 else "DEPOSIT"       # a loan is paid off, a deposit account withdrawn
+        dr, cr = L.postings(ttype, acc_id)
+        out += L.leg_rows(f"TXN{tid:09d}", 1, dr, cr, abs(bal), L.ts_string(day, 86399), "BRANCH", "POSTED",
+                          "Account closure")
+
+    # current state per leg = latest event of each side
     cur = {}
-    for r in state_txns:
-        cur.setdefault((r[0], r[1]), {})[r[2]] = r
-    legs = [list(sides.values()) for sides in cur.values()]
+    for r in L.latest_sides(state_txns).values():
+        cur.setdefault((r[0], r[1]), []).append(r)
+    legs = [cur[k] for k in sorted(cur)]
     pending = [sides for sides in legs if sides[0][9] == "PENDING" and sides[0][12] != "D"]
     for sides in pending:
-        change(sides, "POSTED" if g.rnd.random() > 0.03 else "FAILED", "U", stamp(3600))
+        ok = g.rnd.random() > 0.03
+        eff = L.effect(sides)
+        if ok and room.fits(eff) and not any(status_of.get(a) == "CLOSED" for a, _, _ in eff):
+            room.apply(eff)
+            change(sides, "POSTED", "U", stamp(3600))
+        else:
+            change(sides, "FAILED", "U", stamp(3600))
     posted = [sides for sides in legs if sides[0][9] == "POSTED" and sides[0][12] != "D"
               and any(r[4] in ("WITHDRAWAL", "TRANSFER_OUT") for r in sides)]
     for sides in g.rnd.sample(posted, min(2, len(posted))):
+        back = L.flip(L.effect(sides))                     # the reversal gives the money back, and takes it from the receiver
+        if any(status_of.get(a) == "CLOSED" for a, _, _ in back) or not room.fits(back):
+            continue
+        room.apply(back)
         change(sides, "REVERSED", "U", stamp(3600))
     failed = [sides for sides in legs if sides[0][9] == "FAILED" and sides[0][12] != "D"]
     if failed and g.rnd.random() < 0.3:
         change(g.rnd.choice(failed), None, "D", stamp(3600))
+
     # new transactions on live accounts
-    live = [a for a in accounts if a[4] == "ACTIVE"]
-    by_number = {a[2]: a for a in accounts}
-    tid = max(int(r[0][3:]) for r in state_txns)
+    live = [a for a in accounts if a[1] and a[4] == "ACTIVE"]
+    pool = [a for a in live if a[3] in L.DEPOSIT_TYPES]    # accounts a transfer can go to
     # Fee legs use their own random stream, so the rest of the day's data is the same with or without them
     fee_rnd = random.Random(f"fee-leg:{day}")
-    by_cust = {}                       # customer -> its ACTIVE VND checking/savings accounts, which can pay a fee
-    for a in live:
-        if a[3] in ("CHECKING", "SAVINGS") and a[5] == "VND":
-            by_cust.setdefault(a[1], []).append(a)
+    by_cust = {}                       # customer -> its active deposit accounts, which can pay a fee
+    for a in pool:
+        by_cust.setdefault(a[1], []).append(a)
     for _ in range(g.rnd.randint(120, 220)):
         a = g.rnd.choice(live)
         t = g.rnd.choices(*zip(*g.TXN_BY_TYPE[a[3]]))[0]
         ts = stamp()
         tid += 1
-        cp = g.rnd.choice(accounts)[2] if t in ("TRANSFER_IN", "TRANSFER_OUT") else ""
+        other = None
+        if t in g.PAIR_TYPE:
+            others = [x for x in pool if x[0] != a[0]]
+            if others:
+                other = g.rnd.choice(others)
+            else:
+                t = "DEPOSIT"                                # nobody to transfer with: a cash deposit instead
         status = g.rnd.choice(["PENDING", "POSTED", "POSTED"])
         channel = g.rnd.choice(g.CHANNELS[t])
-        amt = g.amount(t, a[5])
+        amt = int(g.amount(t))
         desc = g.rnd.choice(g.DESC[t])
-        out.append([f"TXN{tid:09d}", 1, g.direction(t), a[0], t, amt, a[5], ts, channel,
-                    status, cp, desc, "I", ts, 0])
-        # A transfer to another active account in the same currency also posts the other side:
-        # same LEG_NO, opposite DIRECTION
-        other = by_number.get(cp)
-        if other and other[0] != a[0] and other[4] == "ACTIVE" and other[5] == a[5]:
-            pt = g.PAIR_TYPE[t]
-            out.append([f"TXN{tid:09d}", 1, g.direction(pt), other[0], pt, amt, a[5], ts, channel,
-                        status, a[2], desc, "I", ts, 0])
+        amt_asked = amt
+        if status == "POSTED" and a[3] == "LOAN" and t == "DEPOSIT":
+            amt = min(amt, room.room(a[0]))                  # a repayment never exceeds the debt left
+            if amt <= 0:
+                status, amt = "FAILED", amt_asked
+        dr, cr = L.postings(t, a[0], other[0] if other else None, amt, a[2], other[2] if other else "")
+        if status == "POSTED":
+            sides = [(dr[0], "DR", amt), (cr[0], "CR", amt)]
+            if room.fits(sides):
+                room.apply(sides)
+            else:
+                status = "FAILED"                            # insufficient funds
+        out += L.leg_rows(f"TXN{tid:09d}", 1, dr, cr, amt, ts, channel, status, desc)
         # A posted outgoing transfer sometimes also charges a transfer fee: leg 2 of the same transaction.
-        # Usually the fee comes off the sending account; 20% of the time it comes off another VND account
-        # of the same customer. Only the DR side exists: the bank's fee income account is not modelled.
+        # Usually the fee comes off the sending account; 20% of the time it comes off another deposit account
+        # of the same customer. The other side is the bank's FEE_INCOME account.
         if t == "TRANSFER_OUT" and status == "POSTED" and fee_rnd.random() < 0.5:
             others = [x for x in by_cust.get(a[1], []) if x[0] != a[0]]
             payer = fee_rnd.choice(others) if others and fee_rnd.random() < 0.2 else a
-            v = fee_rnd.randint(5, 55)
-            fee = f"{v / 25:.2f}" if payer[5] == "USD" else str(v * 1000)
-            out.append([f"TXN{tid:09d}", 2, "DR", payer[0], "FEE", fee, payer[5], ts, channel, "POSTED", "",
-                        "Transfer fee", "I", ts, 0])
-    out.sort(key=lambda r: (r[13], r[0], r[1], r[2]))
+            fee = fee_rnd.randint(5, 55) * 1000
+            fdr, fcr = L.postings("FEE", payer[0])
+            fsides = [(fdr[0], "DR", fee), (fcr[0], "CR", fee)]
+            if room.fits(fsides):
+                room.apply(fsides)
+                out += L.leg_rows(f"TXN{tid:09d}", 2, fdr, fcr, fee, ts, channel, "POSTED", "Transfer fee")
+    out.sort(key=lambda r: (r[13], r[0], str(r[1]), r[2]))
     for r in out:
         seq += 1
         r[14] = str(seq)
@@ -262,11 +318,15 @@ def main():
     ah, ac = st["accounts"]
     th, tx = st["transactions"]
 
+    balance = L.balances(tx)
+    busy = {r[3] for r in L.latest_sides(tx).values() if r[9] == "PENDING" and r[12] != "D"}
     br = evolve_branches(br, day)
     cu = evolve_customers(cu, br, day)
-    ac = evolve_accounts(ac, cu, day)
-    events = txn_events(tx, ac, day)
-    apply_balance(ac, events)
+    ac, openings, closing = evolve_accounts(ac, cu, day, balance, busy)
+    events = txn_events(tx, ac, day, openings, closing, balance)
+    new_balance = L.balances(tx + events)
+    for acct in ac:                        # the balance of an account is the sum of its postings
+        acct[6] = str(new_balance.get(acct[0], 0))
 
     ymd = day.strftime("%Y%m%d")
     files = {}

@@ -1,11 +1,15 @@
 # Synthetic data generation
 
-Two Python scripts (standard library only, no install needed) that produce fake core-banking CSV feeds for the RAW layer. All data is synthetic.
+Python scripts (standard library only, no install needed) that produce fake core-banking CSV feeds for the RAW layer, check them and reset the environment. All data is synthetic, VND only and double-entry ([ADR 0004](../docs/adr/0004-double-entry-with-internal-accounts.md)).
 
 | Script | Purpose |
 |---|---|
 | `generate_initial_data.py` | One-off: builds the **initial load** (snapshot 2026-10-01) into `data/initial/core_banking/` |
 | `generate_daily_data.py` | Daily: builds **one day** of the 4 datasets into `data/generated/` |
+| `ledger.py` | Shared double-entry helpers (postings of each transaction type, balance rules). Not run by itself. |
+| `check_feed.py` | Checks a feed before it is uploaded: `--initial`, or `--date YYYY-MM-DD`. Exit code 1 lists what is wrong. |
+| `reset_environment.sh` | Destructive: wipes GCS and the local generated data, rebuilds and uploads the initial load. Needs `--confirm <bucket>`. |
+| `snowflake_deploy.py` | Runs the SQL files of `snowflake/`; `--reset-data`, `--drop-all`, `--selftest`. See the root README. |
 | `run_daily.sh [date]` | What the daily workflow runs: pulls the generator state from GCS, generates the date, uploads it, pushes the state back. A state saved before a column change (an outdated transactions header) is ignored and the generator starts again from `data/initial`. |
 
 ## 1. Initial data
@@ -14,9 +18,12 @@ Two Python scripts (standard library only, no install needed) that produce fake 
 python3 scripts/generate_initial_data.py
 ```
 
-Writes `customers_original_300.csv`, `accounts_original_494.csv` and `transactions_original_5074.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
+Writes `customers_original_300.csv`, `accounts_original_488.csv` and `transactions_original_9782.csv` under `data/initial/core_banking/<dataset>/`, plus a `_SUCCESS.json` marker in each of the four dataset folders (branches included). The branches file (`branches_original_50.csv`) is maintained by hand and is only read.
 
 - Transactions cover 2026-09-01 to 2026-10-01, all `CHANGE_TYPE = I`.
+- Accounts are `CHECKING`, `SAVINGS` and `LOAN` of customers, plus three accounts of the bank without a customer (`CASH`, `INTEREST_EXPENSE`, `FEE_INCOME`, ids `ACC0000001` to `ACC0000003`). No USD, no cards.
+- Every leg has a DR and a CR side. Each customer account starts with an `OPENING_BALANCE` leg at 00:00:00 of its open date (a loan: a negative balance, the debt). The activity is replayed in time order: a deposit account never goes below 0, a loan repayment is capped at the debt, a payment that cannot be made becomes `FAILED`, and a `CLOSED` account ends with a posting at 23:59:59 of its close date that empties it. `CURRENT_BALANCE` is the sum of the POSTED postings (credits minus debits).
+- Run `python3 scripts/check_feed.py --initial` to verify the files.
 - Customers and accounts link to the 50 branches; accounts link to customers.
 - Deterministic: the same seed gives the same files. The seed and `SNAPSHOT_DATE` are at the top of the script.
 
@@ -41,7 +48,7 @@ for d in 2026-10-02 2026-10-03 2026-10-04; do python3 scripts/generate_daily_dat
 
 ### What a day contains
 
-- **branches, customers, accounts**: full snapshot of the day, evolved from the previous day (new customers and accounts, attribute and status changes, balances moved by posted transactions).
+- **branches, customers, accounts**: full snapshot of the day, evolved from the previous day (new customers and accounts with an `OPENING_BALANCE`, attribute and status changes, an account that closes ends with a posting that empties it). `CURRENT_BALANCE` is recomputed from all POSTED postings, so a reversal or a delete gives the money back.
 - **transactions**: CDC delta only, with I/U/D events: new inserts, PENDING rows becoming POSTED or FAILED, a few REVERSED, an occasional delete.
 
 ### Output layout
@@ -66,6 +73,8 @@ Each dataset has its own `_SUCCESS.json` (dataset, snapshot date, file name, row
 - Run the first daily date **after 2026-10-01**, otherwise new transactions overlap the initial history.
 - `transactions.csv` in `_state/` is the full event history; it grows every day and is only for the generator.
 - Deleting `_state/` makes the next run restart from the initial files and breaks continuity with feeds already generated.
+- A state saved before ADR 0004 (no internal accounts) is ignored and the generator starts again from `data/initial`.
+- `run_daily.sh` runs `check_feed.py --date <date>` between the generation and the upload; a day that is not correct double-entry is never uploaded.
 
 `data/generated/` is git-ignored.
 

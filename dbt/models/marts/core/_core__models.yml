@@ -113,13 +113,25 @@ models:
           - not_null
           - one_current_row_per_key
       - name: customer_id
-        description: Owner of the account.
+        description: Owner of the account; empty for the bank's own accounts (is_internal).
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                where: "not is_internal"
           - relationships:
               arguments:
                 to: ref('dim_customer')
                 field: customer_id
+      - name: account_type
+        description: SAVINGS, CHECKING or LOAN for customers; CASH, INTEREST_EXPENSE or FEE_INCOME for the bank's own accounts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["SAVINGS", "CHECKING", "LOAN", "CASH", "INTEREST_EXPENSE", "FEE_INCOME"]
+      - name: is_internal
+        description: True for the bank's own accounts. Customer marts leave them out.
+        data_tests:
+          - not_null
       - name: account_number
         description: Account number (PII, masked to the last 3 characters for roles other than DBT_ROLE and PII_READER_ROLE).
         config:
@@ -152,6 +164,7 @@ models:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [transaction_id, leg_no, direction]
+      - legs_balance
     columns:
       - name: transaction_id
         description: Business key of the transaction; shared by all its legs.
@@ -176,8 +189,14 @@ models:
               arguments:
                 to: ref('dim_account')
                 field: account_id
+      - name: transaction_type
+        description: OPENING_BALANCE, DEPOSIT, WITHDRAWAL, TRANSFER_IN, TRANSFER_OUT, FEE or INTEREST. Both sides of a leg carry the same type, except a transfer (TRANSFER_OUT on the DR side, TRANSFER_IN on the CR side).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["OPENING_BALANCE", "DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
       - name: amount
-        description: Transaction amount.
+        description: Transaction amount in VND, always positive; the direction says whether it adds to or subtracts from the account.
         data_tests:
           - not_null
       - name: transaction_ts
