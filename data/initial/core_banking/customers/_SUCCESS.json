@@ -1,6 +1,6 @@
 {
   "dataset": "customers",
-  "snapshot_date": "2026-10-01",
+  "snapshot_date": "2026-10-20",
   "based_on": null,
   "file": "customers_original_300.csv",
   "rows": 300

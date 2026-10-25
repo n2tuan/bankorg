@@ -13,7 +13,7 @@
 #
 #   --confirm   the name of the bucket, e.g. bankorg-prd-raw-landing. Without the flag the script asks for it
 #               once, at the start, when it runs in a terminal; without a terminal it stops (exit 2).
-#   --date      snapshot date of the initial load (default 2026-10-01, the date generate_initial_data.py writes)
+#   --date      snapshot date of the initial load (default 2026-10-20, the date generate_initial_data.py writes)
 #   --dry-run   print what would be deleted and done; change nothing, ask nothing
 #
 # Env: BUCKET (default gs://bankorg-prd-raw-landing/core_banking), STATE_URI (default
@@ -24,7 +24,7 @@ set -euo pipefail
 BUCKET="${BUCKET:-gs://bankorg-prd-raw-landing/core_banking}"
 STATE_URI="${STATE_URI:-gs://bankorg-prd-raw-landing/_generator_state}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATE="2026-10-01"
+DATE="2026-10-20"
 CONFIRM=""
 DRY=0
 

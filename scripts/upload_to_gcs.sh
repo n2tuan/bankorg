@@ -18,7 +18,7 @@
 # Examples:
 #   scripts/upload_to_gcs.sh --date 2026-10-19
 #   scripts/upload_to_gcs.sh --date 2026-10-19 --datasets customers,accounts
-#   scripts/upload_to_gcs.sh --date 2026-10-01 --source initial
+#   scripts/upload_to_gcs.sh --date 2026-10-20 --source initial
 #   scripts/upload_to_gcs.sh --date 2026-10-19 --dry-run
 #
 # Re-upload: a date counts as published when its _SUCCESS.json is in the bucket. With

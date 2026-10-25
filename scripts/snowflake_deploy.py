@@ -8,7 +8,7 @@ Usage:
   python3 scripts/snowflake_deploy.py --deploy --with web            ... and snowflake/web_monitor/*.sql
   python3 scripts/snowflake_deploy.py --deploy --skip 00             leave one file out (here the GitHub integration)
   python3 scripts/snowflake_deploy.py --deploy --selftest            deploy twice, fail if anything differs
-  python3 scripts/snowflake_deploy.py --reset-data --deploy --load-initial 2026-10-01 --confirm <account>
+  python3 scripts/snowflake_deploy.py --reset-data --deploy --load-initial 2026-10-20 --confirm <account>
   python3 scripts/snowflake_deploy.py --drop-all [--deploy] --confirm <account>
   python3 scripts/snowflake_deploy.py --deploy --dry-run             print the plan and the values needed, connect to nothing
 
@@ -338,7 +338,7 @@ def parse(argv):
         try:
             date.fromisoformat(a.load_initial)
         except ValueError:
-            ap.error("--load-initial needs a date like 2026-10-01")
+            ap.error("--load-initial needs a date like 2026-10-20")
     return a
 
 
