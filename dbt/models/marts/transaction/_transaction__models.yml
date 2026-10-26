@@ -22,6 +22,10 @@ models:
               arguments:
                 to: ref('dim_branch')
                 field: branch_code
+      - name: branch_name
+        description: Current name of the branch (dim_branch). It follows from branch_code, so the grain does not change.
+        data_tests:
+          - not_null
       - name: product_group
         description: DEPOSIT or CREDIT.
         data_tests:

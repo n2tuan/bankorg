@@ -84,16 +84,17 @@ def main():
             f"sum(total_closing_balance) total_closing_balance, sum(total_inflow) total_inflow, sum(total_outflow) total_outflow "
             f"from {BALANCE} where balance_date > dateadd(day, -{a.days}, (select max(balance_date) from {BALANCE})) group by 1, 2 order by 1, 2")),
         "balanceByBranch": lower(show(
-            f"select branch_code, product_group, account_count, total_closing_balance, total_inflow, total_outflow "
+            f"select branch_code, branch_name, product_group, account_count, total_closing_balance, total_inflow, total_outflow "
             f"from {BALANCE} where balance_date = (select max(balance_date) from {BALANCE}) order by 1, 2")),
         "txnDaily": lower(show(
             f"select transaction_date::string transaction_date, product_group, transaction_type, sum(posted_count) posted_count, "
             f"sum(failed_count) failed_count, sum(posted_amount) posted_amount from {TXN} "
             f"where transaction_date > dateadd(day, -{a.days}, (select max(transaction_date) from {TXN})) group by 1, 2, 3 order by 1, 2, 3")),
         "txnByBranch": lower(show(
-            f"select branch_code, product_group, transaction_type, sum(posted_count) posted_count, sum(failed_count) failed_count, "
+            f"select branch_code, any_value(branch_name) branch_name, product_group, transaction_type, sum(posted_count) posted_count, sum(failed_count) failed_count, "
             f"sum(posted_amount) posted_amount from {TXN} "
-            f"where transaction_date > dateadd(day, -{a.branch_days}, (select max(transaction_date) from {TXN})) group by 1, 2, 3 order by 1, 2, 3")),
+            f"where transaction_date > dateadd(day, -{a.branch_days}, (select max(transaction_date) from {TXN})) "
+            f"group by branch_code, product_group, transaction_type order by branch_code, product_group, transaction_type")),
     }
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
