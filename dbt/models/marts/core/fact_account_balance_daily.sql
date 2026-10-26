@@ -7,6 +7,7 @@
     )
 }}
 
+-- depends_on: {{ ref('fact_transaction') }}
 -- End-of-day balance: one row per account and day, from the day of the first posting to the snapshot date
 -- (a closed account stops on its close date). A day without postings carries the previous balance.
 -- Incremental (ADR 0005), two independent things per run, both read from fact_account_balance_hist:
