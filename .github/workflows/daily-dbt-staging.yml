@@ -5,7 +5,8 @@ name: Daily dbt
 # 05:30 (22:30 UTC the day before, see cloudflare/workflow-trigger).
 # One job per dataset: each waits for its own OK row in PRD_RAW.OPS.LOAD_LOG (up to about 2 hours, which
 # covers one monitor retry) and then builds that dataset only. The cross-table tests run once all four are done,
-# and then the snapshots (SCD2) and the core marts are built and tested on top of the new staging.
+# and then the seed, the snapshots (SCD2), the silver dimensions and facts (core marts, balance facts) and the
+# gold marts are built and tested on top of the new staging.
 on:
   workflow_dispatch:
     inputs:
@@ -146,8 +147,17 @@ jobs:
           echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/dbt_key.p8" >> "$GITHUB_ENV"
           cp profiles.yml.example profiles.yml
 
+      - name: Snapshot date
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+        run: echo "SNAPSHOT_DATE=${INPUT_DATE:-$(TZ=Asia/Ho_Chi_Minh date -d yesterday +%F)}" >> "$GITHUB_ENV"
+
       - run: dbt deps
 
-      # SCD2 snapshots first (dbt orders them by dependency), then dim_* and the incremental fact_transaction
-      - name: Build snapshots and marts
-        run: dbt build --target prod --select "path:snapshots path:models/marts" --exclude-resource-type unit_test
+      # The seed and the SCD2 snapshots first (dbt orders by dependency), then dim_*, the silver facts and the gold marts
+      - name: Build snapshots, silver and gold
+        run: >
+          dbt build --target prod
+          --select "path:snapshots path:seeds path:models/marts"
+          --vars "{snapshot_date: '$SNAPSHOT_DATE'}"
+          --exclude-resource-type unit_test

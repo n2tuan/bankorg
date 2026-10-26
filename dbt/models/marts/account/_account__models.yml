@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: daily_account_balance
+    description: >
+      Daily balance by branch and product group, customer accounts only. CREDIT (loans) is negative, DEPOSIT positive;
+      the two are never added together. branch_code is the current version of the account (ADR 0006).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [balance_date, branch_code, product_group]
+    columns:
+      - name: balance_date
+        description: Day of the balance.
+        data_tests:
+          - not_null
+      - name: branch_code
+        description: Branch of the account (current version).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: product_group
+        description: DEPOSIT or CREDIT.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DEPOSIT", "CREDIT"]
+      - name: account_count
+        description: Number of accounts with a balance that day.
+        data_tests:
+          - not_null
+      - name: total_closing_balance
+        description: Sum of the end-of-day balances in VND.
+        data_tests:
+          - not_null
+      - name: total_inflow
+        description: Sum of the credits posted that day.
+        data_tests:
+          - not_null
+      - name: total_outflow
+        description: Sum of the debits posted that day, as a positive number.
+        data_tests:
+          - not_null

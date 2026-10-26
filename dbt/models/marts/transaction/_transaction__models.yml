@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: daily_transaction_summary
+    description: >
+      Daily transaction activity by branch, product group and transaction type, customer accounts only. Each side of
+      a posting leg counts once; deleted postings are left out. branch_code is the current version of the account (ADR 0006).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_date, branch_code, product_group, transaction_type]
+    columns:
+      - name: transaction_date
+        description: Day of the transaction.
+        data_tests:
+          - not_null
+      - name: branch_code
+        description: Branch of the account (current version).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: product_group
+        description: DEPOSIT or CREDIT.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DEPOSIT", "CREDIT"]
+      - name: transaction_type
+        description: OPENING_BALANCE, DEPOSIT, WITHDRAWAL, TRANSFER_IN, TRANSFER_OUT, FEE or INTEREST.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["OPENING_BALANCE", "DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "FEE", "INTEREST"]
+      - name: posted_count
+        description: Number of POSTED sides.
+        data_tests:
+          - not_null
+      - name: failed_count
+        description: Number of FAILED sides.
+        data_tests:
+          - not_null
+      - name: posted_amount
+        description: Sum of the POSTED amounts in VND.
+        data_tests:
+          - not_null

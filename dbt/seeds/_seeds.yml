@@ -1,0 +1,19 @@
+version: 2
+
+seeds:
+  - name: account_product_group
+    description: Maps an account type to its product group, so a loan (CREDIT) never nets against a deposit (DEPOSIT). INTERNAL is the bank's own accounts.
+    columns:
+      - name: account_type
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["SAVINGS", "CHECKING", "LOAN", "CASH", "INTEREST_EXPENSE", "FEE_INCOME"]
+      - name: product_group
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DEPOSIT", "CREDIT", "INTERNAL"]

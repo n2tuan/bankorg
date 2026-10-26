@@ -28,6 +28,19 @@ models:
         +database: PRD_SILVER
         +schema: CORE
         +post-hook: "{{ apply_pii_masking() }}"
+      account:
+        +materialized: table
+        +database: PRD_GOLD
+        +schema: ACCOUNT
+      transaction:
+        +materialized: table
+        +database: PRD_GOLD
+        +schema: TRANSACTION
+
+seeds:
+  bankorg:
+    +database: PRD_SILVER
+    +schema: CORE
 
 snapshots:
   bankorg:

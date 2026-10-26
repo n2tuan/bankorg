@@ -216,6 +216,71 @@ models:
         data_tests:
           - not_null
 
+  - name: fact_account_balance_hist
+    description: >
+      One row per POSTED, not deleted posting of an account, with the balance after it (balance = sum(CR) - sum(DR),
+      ADR 0004). Incremental per affected account (ADR 0005).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [transaction_id, leg_no, direction]
+    columns:
+      - name: account_id
+        description: Account the posting belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: signed_amount
+        description: Amount with the sign of the account's balance, positive on CR and negative on DR.
+        data_tests:
+          - not_null
+      - name: balance_after
+        description: Balance of the account right after this posting.
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: Load time of the change event this posting comes from; the watermark of the incremental run.
+        data_tests:
+          - not_null
+
+  - name: fact_account_balance_daily
+    description: >
+      End-of-day balance, one row per account and day from the first posting to the snapshot date (a closed account
+      stops on its close date). A day without postings carries the previous balance. Incremental per affected
+      account, plus the new days of every account (ADR 0005).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [account_id, balance_date]
+    columns:
+      - name: account_id
+        description: Account the balance belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: balance_date
+        description: Day of the balance.
+        data_tests:
+          - not_null
+      - name: closing_balance
+        description: Balance at the end of the day; negative for a loan (the debt).
+        data_tests:
+          - not_null
+      - name: day_inflow
+        description: Sum of the credits posted that day.
+        data_tests:
+          - not_null
+      - name: day_outflow
+        description: Sum of the debits posted that day, as a positive number.
+        data_tests:
+          - not_null
+
 unit_tests:
   - name: fact_transaction_first_run_keeps_latest_event
     description: On a first or full-refresh run every transaction is built from its latest event.
@@ -286,3 +351,69 @@ unit_tests:
         - {transaction_id: TXN9, leg_no: 1, direction: DR, account_id: ACC1, amount: 1000, change_type: U}
         - {transaction_id: TXN9, leg_no: 1, direction: CR, account_id: ACC2, amount: 1000, change_type: I}
         - {transaction_id: TXN9, leg_no: 2, direction: DR, account_id: ACC1, amount: 5, change_type: I}
+
+  - name: fact_account_balance_hist_first_run_runs_the_balance
+    description: A first run adds each posting to the balance of its account in time order; a failed or deleted posting is left out.
+    model: fact_account_balance_hist
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('fact_transaction')
+        rows:
+          - {transaction_id: T1, leg_no: 1, direction: CR, account_id: A1, transaction_type: OPENING_BALANCE, amount: 100, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-01 00:00:00, transaction_date: 2026-10-01, loaded_at: 2026-10-02 05:00:00}
+          - {transaction_id: T2, leg_no: 1, direction: DR, account_id: A1, transaction_type: WITHDRAWAL, amount: 30, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-02 09:00:00, transaction_date: 2026-10-02, loaded_at: 2026-10-03 05:00:00}
+          - {transaction_id: T3, leg_no: 1, direction: DR, account_id: A1, transaction_type: WITHDRAWAL, amount: 500, transaction_status: FAILED, is_deleted: false, transaction_ts: 2026-10-02 10:00:00, transaction_date: 2026-10-02, loaded_at: 2026-10-03 05:00:00}
+          - {transaction_id: T4, leg_no: 1, direction: DR, account_id: A1, transaction_type: WITHDRAWAL, amount: 7, transaction_status: POSTED, is_deleted: true, transaction_ts: 2026-10-02 11:00:00, transaction_date: 2026-10-02, loaded_at: 2026-10-03 05:00:00}
+    expect:
+      rows:
+        - {transaction_id: T1, signed_amount: 100, balance_after: 100}
+        - {transaction_id: T2, signed_amount: -30, balance_after: 70}
+
+  - name: fact_account_balance_hist_late_posting_moves_later_balances
+    description: A posting that arrives late but happened earlier changes balance_after of every posting after it, for its account only; account A2 was loaded before the watermark and is not recomputed.
+    model: fact_account_balance_hist
+    overrides:
+      macros:
+        is_incremental: true
+      vars:
+        transaction_lookback_hours: 0
+    given:
+      - input: ref('fact_transaction')
+        rows:
+          - {transaction_id: T1, leg_no: 1, direction: CR, account_id: A1, transaction_type: OPENING_BALANCE, amount: 100, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-01 00:00:00, transaction_date: 2026-10-01, loaded_at: 2026-10-02 05:00:00}
+          - {transaction_id: T2, leg_no: 1, direction: DR, account_id: A1, transaction_type: WITHDRAWAL, amount: 30, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-03 09:00:00, transaction_date: 2026-10-03, loaded_at: 2026-10-04 05:00:00}
+          - {transaction_id: T5, leg_no: 1, direction: CR, account_id: A1, transaction_type: DEPOSIT, amount: 50, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-02 09:00:00, transaction_date: 2026-10-02, loaded_at: 2026-10-05 05:00:00}
+          - {transaction_id: T6, leg_no: 1, direction: CR, account_id: A2, transaction_type: OPENING_BALANCE, amount: 10, transaction_status: POSTED, is_deleted: false, transaction_ts: 2026-10-01 00:00:00, transaction_date: 2026-10-01, loaded_at: 2026-10-02 05:00:00}
+      - input: this
+        rows:
+          - {account_id: A1, transaction_id: T2, loaded_at: 2026-10-04 05:00:00}
+          - {account_id: A2, transaction_id: T6, loaded_at: 2026-10-02 05:00:00}
+    expect:
+      rows:
+        - {account_id: A1, transaction_id: T1, balance_after: 100}
+        - {account_id: A1, transaction_id: T5, balance_after: 150}
+        - {account_id: A1, transaction_id: T2, balance_after: 120}
+
+  - name: fact_account_balance_daily_carries_the_balance_over_quiet_days
+    description: A day without postings keeps the previous closing balance with zero inflow and outflow.
+    model: fact_account_balance_daily
+    overrides:
+      macros:
+        is_incremental: false
+      vars:
+        snapshot_date: "2026-10-04"
+    given:
+      - input: ref('fact_account_balance_hist')
+        rows:
+          - {account_id: A1, transaction_id: T1, leg_no: 1, direction: CR, transaction_ts: 2026-10-01 00:00:00, transaction_date: 2026-10-01, signed_amount: 100, balance_after: 100}
+          - {account_id: A1, transaction_id: T2, leg_no: 1, direction: DR, transaction_ts: 2026-10-03 09:00:00, transaction_date: 2026-10-03, signed_amount: -30, balance_after: 70}
+      - input: ref('dim_account')
+        rows:
+          - {account_id: A1, is_current: true}
+    expect:
+      rows:
+        - {account_id: A1, balance_date: 2026-10-01, closing_balance: 100, day_inflow: 100, day_outflow: 0}
+        - {account_id: A1, balance_date: 2026-10-02, closing_balance: 100, day_inflow: 0, day_outflow: 0}
+        - {account_id: A1, balance_date: 2026-10-03, closing_balance: 70, day_inflow: 0, day_outflow: 30}
+        - {account_id: A1, balance_date: 2026-10-04, closing_balance: 70, day_inflow: 0, day_outflow: 0}
