@@ -69,7 +69,7 @@ spine as (
     from bounds b
     join (
         select row_number() over (order by seq4()) - 1 as n
-        from table(generator(rowcount => 5000))
+        from table(generator(rowcount => 20000))  -- about 54 years; accounts open since 2008, a shorter spine cut their history
     ) g on dateadd(day, g.n, b.first_date) <= b.last_date
 
 ),
