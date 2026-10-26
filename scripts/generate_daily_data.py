@@ -200,6 +200,20 @@ def txn_events(state_txns, accounts, day, openings, closing, balance):
             n[12], n[13] = change_type, ts
             out.append(n)
 
+    def breaks_history(sides, status):
+        """Would giving this leg `status` break the balance rule at some past moment?
+
+        room only looks at the balance now, but a leg keeps its old TRANSACTION_TS: a reversal removes an old
+        credit that a later debit relied on, and a PENDING debit that becomes POSTED counts from its own date.
+        So the history of the accounts of the leg is replayed in time order with the change applied.
+        """
+        trial = []
+        for r in sides:
+            n = list(r)
+            n[9], n[12], n[13] = status, "U", L.ts_string(day, 86399)
+            trial.append(n)
+        return bool(L.breaks(state_txns + out + trial, types, {r[3] for r in sides}))
+
     tid = max(int(r[0][3:]) for r in state_txns)
     # accounts opened today start with an OPENING_BALANCE; accounts closed today end with a posting that empties them
     for acc_id, amt in openings.items():
@@ -225,7 +239,8 @@ def txn_events(state_txns, accounts, day, openings, closing, balance):
     for sides in pending:
         ok = g.rnd.random() > 0.03
         eff = L.effect(sides)
-        if ok and room.fits(eff) and not any(status_of.get(a) == "CLOSED" for a, _, _ in eff):
+        if (ok and room.fits(eff) and not any(status_of.get(a) == "CLOSED" for a, _, _ in eff)
+                and not breaks_history(sides, "POSTED")):
             room.apply(eff)
             change(sides, "POSTED", "U", stamp(3600))
         else:
@@ -234,7 +249,8 @@ def txn_events(state_txns, accounts, day, openings, closing, balance):
               and any(r[4] in ("WITHDRAWAL", "TRANSFER_OUT") for r in sides)]
     for sides in g.rnd.sample(posted, min(2, len(posted))):
         back = L.flip(L.effect(sides))                     # the reversal gives the money back, and takes it from the receiver
-        if any(status_of.get(a) == "CLOSED" for a, _, _ in back) or not room.fits(back):
+        if (any(status_of.get(a) == "CLOSED" for a, _, _ in back) or not room.fits(back)
+                or breaks_history(sides, "REVERSED")):
             continue
         room.apply(back)
         change(sides, "REVERSED", "U", stamp(3600))

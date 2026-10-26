@@ -22,7 +22,7 @@ Writes `customers_original_300.csv`, `accounts_original_488.csv` and `transactio
 
 - Transactions cover 2026-09-01 to 2026-10-20, all `CHANGE_TYPE = I`.
 - Accounts are `CHECKING`, `SAVINGS` and `LOAN` of customers, plus three accounts of the bank without a customer (`CASH`, `INTEREST_EXPENSE`, `FEE_INCOME`, ids `ACC0000001` to `ACC0000003`). No USD, no cards.
-- Every leg has a DR and a CR side. Each customer account starts with an `OPENING_BALANCE` leg at 00:00:00 of its open date (a loan: a negative balance, the debt). The activity is replayed in time order: a deposit account never goes below 0, a loan repayment is capped at the debt, a payment that cannot be made becomes `FAILED`, and a `CLOSED` account ends with a posting at 23:59:59 of its close date that empties it. `CURRENT_BALANCE` is the sum of the POSTED postings (credits minus debits).
+- Every leg has a DR and a CR side. Each customer account starts with an `OPENING_BALANCE` leg at 00:00:00 of its open date (a loan: a negative balance, the debt). The activity is replayed in time order: a deposit account never goes below 0 (not at any moment, `check_feed.py` replays the history to prove it), a loan repayment is capped at the debt, a payment that cannot be made becomes `FAILED`, and a `CLOSED` account ends with a posting at 23:59:59 of its close date that empties it. `CURRENT_BALANCE` is the sum of the POSTED postings (credits minus debits).
 - Run `python3 scripts/check_feed.py --initial` to verify the files.
 - Customers and accounts link to the 50 branches; accounts link to customers.
 - Deterministic: the same seed gives the same files. The seed and `SNAPSHOT_DATE` are at the top of the script.

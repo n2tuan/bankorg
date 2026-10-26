@@ -71,6 +71,26 @@ def balances(txn_rows):
     return bal
 
 
+def breaks(txn_rows, types, accounts=None):
+    """Postings that break the balance rule when the history is replayed in time order.
+
+    Returns one row per account: the first POSTED posting after which a deposit account is below 0 or a
+    loan above 0. The order is the one of dbt (transaction_ts, transaction_id, leg_no, direction), so it
+    finds what fact_account_balance_hist would show. `accounts` limits the replay to some accounts.
+    Looking only at the final balance is not enough: a reversal or a late posting changes the past.
+    """
+    events = [r for r in latest_sides(txn_rows).values() if counts(r) and (accounts is None or r[3] in accounts)]
+    events.sort(key=lambda r: (r[7], r[0], int(r[1]), r[2]))
+    bal, found = {}, {}
+    for r in events:
+        a = r[3]
+        bal[a] = bal.get(a, 0) + signed(r[2], int(r[5]))
+        t = types.get(a)
+        if a not in found and ((t in DEPOSIT_TYPES and bal[a] < 0) or (t == "LOAN" and bal[a] > 0)):
+            found[a] = r
+    return list(found.values())
+
+
 def postings(ttype, acct_id, other_id=None, amount=0, acct_number="", other_number=""):
     """Both sides of a leg for a transaction of `ttype` seen from `acct_id`.
 

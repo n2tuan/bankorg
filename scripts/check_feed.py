@@ -6,7 +6,8 @@ What is checked (ADR 0004):
   * the types and accounts of a leg fit its kind (a deposit debits CASH, a fee credits FEE_INCOME, a transfer is
     between two customer deposit accounts, ...);
   * CURRENT_BALANCE of every account equals the sum of its POSTED postings (CR - DR);
-  * a CHECKING / SAVINGS balance is never below 0, a LOAN never above 0, a CLOSED account is at 0;
+  * a CHECKING / SAVINGS balance is never below 0, a LOAN never above 0, a CLOSED account is at 0, and the same
+    holds after every posting when the history is replayed in time order (not only at the end);
   * every posting of a customer account is dated inside the life of the account (open date .. close date);
   * CHANGE_SEQ is unique; accounts point to existing customers and branches.
 
@@ -124,6 +125,9 @@ def check(accounts, txns, customers, branches):
     rep.fail("deposit account below 0",
              [f"{a[0]}: {a[6]}" for a in accounts if a[3] in L.DEPOSIT_TYPES and int(a[6]) < 0])
     rep.fail("loan above 0", [f"{a[0]}: {a[6]}" for a in accounts if a[3] == "LOAN" and int(a[6]) > 0])
+    # the same rules at every moment: a reversal or a late status change can break the past, not only the end
+    rep.fail("deposit account below 0 / loan above 0 right after a posting (replayed in time order)",
+             [f"{r[3]} after {r[0]} {r[4]} {r[2]} {r[5]} at {r[7]}" for r in L.breaks(txns, {a[0]: a[3] for a in accounts})])
     rep.fail("CLOSED account not at 0", [f"{a[0]}: {a[6]}" for a in accounts if a[4] == "CLOSED" and int(a[6]) != 0])
 
     # life of the account
