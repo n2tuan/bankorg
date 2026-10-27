@@ -80,11 +80,12 @@ jobs:
           exit 1
 
       # relationships tests join to other datasets, they run in the cross-table job; unit tests check code, not data
+      # fact_account_balance_hist_matches_feed reads the gold fact (not built yet today), it runs in snapshots-and-marts
       - name: Build staging ${{ matrix.dataset }}
         run: >
           dbt build --target prod
           --select stg_core_banking__${{ matrix.dataset }}
-          --exclude "test_name:relationships"
+          --exclude "test_name:relationships" fact_account_balance_hist_matches_feed
           --exclude-resource-type unit_test
 
   cross-table-checks:
