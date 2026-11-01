@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: branch_performance
+    description: >
+      One row per branch and day: end-of-day deposit and loan balances next to the day's posted and failed
+      transactions, customer accounts only. CREDIT (loans) is negative, DEPOSIT positive; the two are never netted.
+      branch_code is the current version of the account (ADR 0006).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [report_date, branch_code]
+    columns:
+      - name: report_date
+        description: Day of the balance and of the transactions.
+        data_tests:
+          - not_null
+      - name: branch_code
+        description: Branch of the account (current version).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: branch_name
+        description: Current name of the branch (dim_branch). It follows from branch_code, so the grain does not change.
+        data_tests:
+          - not_null
+      - name: deposit_account_count
+        description: Number of deposit accounts (SAVINGS, CHECKING) with a balance that day.
+        data_tests:
+          - not_null
+      - name: deposit_balance
+        description: Sum of the end-of-day deposit balances in VND.
+        data_tests:
+          - not_null
+      - name: loan_account_count
+        description: Number of loan accounts with a balance that day.
+        data_tests:
+          - not_null
+      - name: loan_balance
+        description: Sum of the end-of-day loan balances in VND; negative (the debt).
+        data_tests:
+          - not_null
+      - name: posted_count
+        description: Number of POSTED transaction sides that day.
+        data_tests:
+          - not_null
+      - name: failed_count
+        description: Number of FAILED transaction sides that day.
+        data_tests:
+          - not_null
+      - name: posted_amount
+        description: Sum of the POSTED amounts in VND.
+        data_tests:
+          - not_null

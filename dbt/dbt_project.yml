@@ -36,6 +36,10 @@ models:
         +materialized: table
         +database: PRD_GOLD
         +schema: TRANSACTION
+      branch:
+        +materialized: table
+        +database: PRD_GOLD
+        +schema: BRANCH
 
 seeds:
   bankorg:

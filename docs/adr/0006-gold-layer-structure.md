@@ -11,12 +11,12 @@ Silver (`PRD_SILVER`) holds the SCD2 snapshots, the dimensions and the facts. Us
 ## Decision
 
 1. **Facts stay in silver, gold holds aggregated marts.** `fact_account_balance_hist` and `fact_account_balance_daily` are in `PRD_SILVER.CORE` (a modelled fact at the grain of an account and a day, reusable by later marts). Gold marts read only from silver.
-2. **`PRD_GOLD`, one schema per business domain.** `ACCOUNT` holds `daily_account_balance`; `TRANSACTION` holds `daily_transaction_summary`; `BRANCH` and `CUSTOMER` come with their marts later. Schemas per domain allow a grant per domain and a row access policy by branch later.
+2. **`PRD_GOLD`, one schema per business domain.** `ACCOUNT` holds `daily_account_balance`; `TRANSACTION` holds `daily_transaction_summary`; `BRANCH` holds `branch_performance` (one row per branch and day: deposit and loan balances next to posted and failed transactions, built from silver and checked against the two marts above); `CUSTOMER` comes with its mart later. Schemas per domain allow a grant per domain and a row access policy by branch later.
 3. **Schema naming rule (also settles the open point of 2026-10-22).** Staging is named after the source system (`CORE_BANKING`, like the dbt source and the folder `models/staging/core_banking/`); silver and gold marts are named after the business domain (`CORE`, `ACCOUNT`, `TRANSACTION`), not a source.
 4. **Table naming rule (also settles the open point of 2026-10-22).** Staging and snapshots use the plural of the raw table (`stg_core_banking__branches`, `snp_branches`). Dimensions and facts use the singular, because one row is one entity (`dim_branch`, `fact_transaction`, `fact_account_balance_daily`). Gold marts are named after what a row summarises (`daily_account_balance`). This is a project convention, not a Kimball or dbt Labs rule; consistency matters more than the form.
 5. **Product group.** The seed `account_product_group` maps `account_type` to DEPOSIT, CREDIT or INTERNAL, so a loan (negative) never nets against a deposit. Gold leaves INTERNAL out.
 6. **Branch of an account is the current version.** `valid_from` of a snapshot version is the time the snapshot saw the change, not a business date, so a point-in-time join to `dim_account` would assign wrong branches. Gold joins to `is_current`. An account that moves branch moves its whole history to the new branch. The marts also carry `branch_name`, the current name of that branch from `dim_branch`, so a report can show it without a join; it follows from `branch_code`, so the grain does not change.
-7. **Scope.** End-of-day balances only (no intraday), no backfill, no PII column in gold (so no masking post-hook). `branch_performance` and `customer_360` are later marts.
+7. **Scope.** End-of-day balances only (no intraday), no backfill, no PII column in gold (so no masking post-hook). `customer_360` is a later mart.
 
 ## Consequences
 

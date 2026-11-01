@@ -2,8 +2,8 @@
 -- DESTRUCTIVE. Empties the data of the project and keeps the objects:
 --   * RAW: the 4 landing tables, the load log and the monitor log are truncated (OPS.LOAD_JOB_CONFIG stays)
 --   * the TRANSACTIONS stream is created again, so it starts from the now empty table
---   * the dbt schemas PRD_STAGING.CORE_BANKING, PRD_SILVER.SNAPSHOTS, PRD_SILVER.CORE, PRD_GOLD.ACCOUNT and
---     PRD_GOLD.TRANSACTION are dropped
+--   * the dbt schemas PRD_STAGING.CORE_BANKING, PRD_SILVER.SNAPSHOTS, PRD_SILVER.CORE, PRD_GOLD.ACCOUNT,
+--     PRD_GOLD.TRANSACTION and PRD_GOLD.BRANCH are dropped
 --     (everything dbt built); running the deploy again creates them with their grants
 -- Never run by the plain deploy (numbers from 90 up are left out): scripts/snowflake_deploy.py runs it for
 -- --reset-data, and only after the account name is confirmed.
@@ -40,3 +40,4 @@ DROP SCHEMA IF EXISTS PRD_SILVER.SNAPSHOTS;
 DROP SCHEMA IF EXISTS PRD_SILVER.CORE;
 DROP SCHEMA IF EXISTS PRD_GOLD.ACCOUNT;
 DROP SCHEMA IF EXISTS PRD_GOLD.TRANSACTION;
+DROP SCHEMA IF EXISTS PRD_GOLD.BRANCH;
