@@ -15,11 +15,11 @@ GCS (CSV feeds)  ->  RAW (PRD_RAW.CORE_BANKING)  ->  staging (views)  ->  snapsh
 | Staging | `dbt/models/staging/core_banking/` | Views. Latest snapshot, typed, cleaned, deduplicated. |
 | Snapshots | `dbt/snapshots/` | SCD2 history in `PRD_SILVER.SNAPSHOTS` (see [ADR 0001](docs/adr/0001-dbt-snapshot-for-scd2.md)). |
 | Marts | `dbt/models/marts/core/` | Tables (dimensions, facts, balance history and daily balance) in `PRD_SILVER.CORE`. |
-| Gold | `dbt/models/marts/account/`, `dbt/models/marts/transaction/` | Business marts in `PRD_GOLD.ACCOUNT` (`daily_account_balance`) and `PRD_GOLD.TRANSACTION` (`daily_transaction_summary`). See [ADR 0005](docs/adr/0005-balance-facts-recomputed-per-affected-account.md) and [ADR 0006](docs/adr/0006-gold-layer-structure.md). |
+| Gold | `dbt/models/marts/account/`, `dbt/models/marts/transaction/`, `dbt/models/marts/branch/` | Business marts in `PRD_GOLD.ACCOUNT` (`daily_account_balance`), `PRD_GOLD.TRANSACTION` (`daily_transaction_summary`) and `PRD_GOLD.BRANCH` (`branch_performance`). See [ADR 0005](docs/adr/0005-balance-facts-recomputed-per-affected-account.md) and [ADR 0006](docs/adr/0006-gold-layer-structure.md). |
 
 Sources always read from `PRD_RAW`. Staging builds into `PRD_STAGING`; snapshots and core marts build into `PRD_SILVER`; gold marts build into `PRD_GOLD`. Databases and schemas are named exactly as configured in `dbt_project.yml` (see `dbt/macros/generate_schema_name.sql`).
 
-Status: staging, snapshots and the core marts are built and run daily (see [Daily run](#daily-run)). The data is double-entry and VND only: see [ADR 0004](docs/adr/0004-double-entry-with-internal-accounts.md). The gold layer (two marts) is written but not yet run on Snowflake; design in `docs/superpowers/specs/2026-10-26-gold-layer-design.md`.
+Status: staging, snapshots and the core marts are built and run daily (see [Daily run](#daily-run)). The data is double-entry and VND only: see [ADR 0004](docs/adr/0004-double-entry-with-internal-accounts.md). The gold layer (three marts) is built on Snowflake; `customer_360` is still to do. Design in `docs/superpowers/specs/2026-10-26-gold-layer-design.md`.
 
 ## Snowflake scripts
 
@@ -40,7 +40,7 @@ The Snowflake scripts live in [`snowflake/`](snowflake/), numbered in run order:
 | `17` | `LOAD_WH`, the daily load tasks and the monitor task |
 | `21` | `PRD_STAGING` database and its `CORE_BANKING` schema for the dbt staging models |
 | `31` | `PRD_SILVER` database with the `SNAPSHOTS` and `CORE` schemas for the dbt snapshots and marts |
-| `41` | `PRD_GOLD` database with the `ACCOUNT` and `TRANSACTION` schemas for the gold marts |
+| `41` | `PRD_GOLD` database with the `ACCOUNT`, `TRANSACTION` and `BRANCH` schemas for the gold marts |
 
 `scripts/snowflake_deploy.py` runs these files for you, in order, and every file can run again with no error and no duplicated rows (see [Deploying Snowflake](#deploying-snowflake)). Files numbered 90 and up (`90_reset_data.sql`, `99_drop_all.sql`) are destructive and run only on request.
 

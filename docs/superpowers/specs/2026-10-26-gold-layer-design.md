@@ -1,7 +1,7 @@
 # Gold layer (MVP): design
 
 - Date: 2026-10-26
-- Status: Approved by Tuan on 2026-10-26; implemented in the repo (code, tests, workflow, ADRs 0005 and 0006). Not yet run against Snowflake.
+- Status: Approved by Tuan on 2026-10-26; implemented in the repo (code, tests, workflow, ADRs 0005 and 0006). Run on Snowflake; `branch_performance` added later (ADR 0006).
 - Scope: the first two business marts and the balance facts they need. `branch_performance` and `customer_360` are left for later.
 - Builds on: ADR 0001 (SCD2 snapshot), 0002 (incremental merge), 0003 (posting-leg grain), 0004 (double entry, balance = sum(CR) - sum(DR)).
 
