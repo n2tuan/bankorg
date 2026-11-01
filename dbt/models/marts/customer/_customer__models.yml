@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: customer_360
+    description: >
+      One row per customer (current version), no PII column. Open accounts and balances by product group as of
+      as_of_date, the latest day of the daily balance fact, and the posted activity of the last 30 days up to that day.
+      CREDIT (loans) is negative, DEPOSIT positive; the two are never netted.
+    columns:
+      - name: customer_id
+        description: Business key of the customer.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_id
+      - name: branch_code
+        description: Home branch of the customer (current version).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_branch')
+                field: branch_code
+      - name: branch_name
+        description: Current name of the home branch (dim_branch).
+        data_tests:
+          - not_null
+      - name: segment
+        description: Customer segment.
+      - name: kyc_status
+        description: KYC status.
+      - name: customer_status
+        description: Customer status.
+      - name: city
+        description: City of the customer.
+      - name: province
+        description: Province of the customer.
+      - name: open_date
+        description: Date the customer was opened.
+      - name: as_of_date
+        description: Latest day of fact_account_balance_daily; the day of the balances and the end of the 30-day window.
+        data_tests:
+          - not_null
+      - name: deposit_account_count
+        description: Deposit accounts (SAVINGS, CHECKING) open on as_of_date.
+        data_tests:
+          - not_null
+      - name: deposit_balance
+        description: Sum of the deposit balances on as_of_date, in VND.
+        data_tests:
+          - not_null
+      - name: loan_account_count
+        description: Loan accounts open on as_of_date.
+        data_tests:
+          - not_null
+      - name: loan_balance
+        description: Sum of the loan balances on as_of_date, in VND; negative (the debt).
+        data_tests:
+          - not_null
+      - name: posted_count_30d
+        description: POSTED transaction sides in the 30 days up to as_of_date.
+        data_tests:
+          - not_null
+      - name: posted_amount_30d
+        description: Sum of the POSTED amounts in those 30 days, in VND.
+        data_tests:
+          - not_null
+      - name: last_transaction_date
+        description: Day of the latest POSTED transaction up to as_of_date; empty when the customer has none.

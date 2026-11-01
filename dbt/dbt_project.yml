@@ -40,6 +40,10 @@ models:
         +materialized: table
         +database: PRD_GOLD
         +schema: BRANCH
+      customer:
+        +materialized: table
+        +database: PRD_GOLD
+        +schema: CUSTOMER
 
 seeds:
   bankorg:
