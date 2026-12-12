@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import snowflake_deploy as D  # noqa: E402
 
 KEYWORDS = ("CREATE", "ALTER", "USE", "GRANT", "DROP", "SELECT", "SHOW", "DESC", "LS", "TRUNCATE", "MERGE",
-            "EXECUTE", "CALL", "INSERT", "COMMENT", "SET", "REVOKE", "LIST")
+            "EXECUTE", "CALL", "INSERT", "COMMENT", "SET", "REVOKE", "LIST", "UPDATE")
 
 class FakePrompter:
     def __init__(self, interactive, answers=(), yes=()):
@@ -71,6 +71,7 @@ def values_env():
         "SNOWFLAKE_ACCOUNT": "myorg-acct", "SNOWFLAKE_ADMIN_USER": "admin",
         "SNOWFLAKE_ADMIN_PRIVATE_KEY_PATH": __file__, "SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE": "pass-phrase",
         "DBT_USER_PUBLIC_KEY": "MIIBkey", "GITHUB_TOKEN": "ghp_secrettoken",
+        "R2_ACCOUNT_ID": "acct123", "R2_ACCESS_KEY_ID": "r2keyid", "R2_SECRET_ACCESS_KEY": "r2secret",
     }
 
 class SplitTests(unittest.TestCase):
@@ -118,6 +119,7 @@ class PlanTests(unittest.TestCase):
         by = {s.label: s.placeholders for s in D.deploy_steps(True, set())}
         self.assertEqual(by["00_create_github_integration.sql"], ["GITHUB_TOKEN"])
         self.assertEqual(by["02_create_role_and_user.sql"], ["DBT_USER_PUBLIC_KEY"])
+        self.assertEqual(by["14_create_r2_stage.sql"], ["R2_ACCESS_KEY_ID", "R2_ACCOUNT_ID", "R2_SECRET_ACCESS_KEY"])
         self.assertEqual(by["web_monitor/03_create_web_role_and_user.sql"], ["WEB_USER_PUBLIC_KEY"])
 
     def test_substitute_escapes_quotes(self):
@@ -158,7 +160,8 @@ class InputPhaseTests(unittest.TestCase):
         self.assertEqual(calls["connect"], 0)
         text = "\n".join(p.said)
         for name in ("SNOWFLAKE_ADMIN_USER", "SNOWFLAKE_ADMIN_PRIVATE_KEY_PATH",
-                     "SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE", "DBT_USER_PUBLIC_KEY", "GITHUB_TOKEN"):
+                     "SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE", "DBT_USER_PUBLIC_KEY", "GITHUB_TOKEN",
+                     "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
             self.assertIn(name, text)
 
     def test_no_terminal_with_everything_set_runs_without_asking(self):
@@ -169,25 +172,25 @@ class InputPhaseTests(unittest.TestCase):
         self.assertEqual(calls["connect"], 1)
 
     def test_all_questions_come_first_numbered_and_secrets_are_hidden(self):
-        env = {"SNOWFLAKE_ACCOUNT": "myorg-acct"}                       # one preset, five to ask
-        # questions follow the order of the files: 00 (GITHUB_TOKEN) comes before 02 (DBT_USER_PUBLIC_KEY)
-        answers = ["admin", __file__, "pass-phrase", "ghp_secrettoken", "MIIBkey"]
+        env = {"SNOWFLAKE_ACCOUNT": "myorg-acct"}                       # one preset, eight to ask
+        # questions follow the order of the files: 00 (GITHUB_TOKEN), 02 (DBT_USER_PUBLIC_KEY), 14 (R2_*, A-Z)
+        answers = ["admin", __file__, "pass-phrase", "ghp_secrettoken", "MIIBkey", "r2keyid", "acct123", "r2secret"]
         p = FakePrompter(True, answers=answers, yes=[False])
         rc, calls, cur = self.run_main(["--deploy"], env, p)
         self.assertEqual(rc, 0)
-        self.assertIn("Need 5 values (1 kept from the environment).", p.said)
+        self.assertIn("Need 8 values (1 kept from the environment).", p.said)
         asked = [q for q in p.asked if q.startswith("[")]
-        self.assertEqual([q.split("]")[0] for q in asked], [f"[{i}/5" for i in range(1, 6)])
-        self.assertEqual(p.secret_flags, [False, False, True, True, False])
+        self.assertEqual([q.split("]")[0] for q in asked], [f"[{i}/8" for i in range(1, 9)])
+        self.assertEqual(p.secret_flags, [False, False, True, True, False, True, False, True])
         self.assertEqual(calls["asked_before_connect"], len(p.asked))    # nothing is asked after the run starts
-        self.assertEqual(len(p.asked), 6)                                # 1 y/N + 5 questions, no more
+        self.assertEqual(len(p.asked), 9)                                # 1 y/N + 8 questions, no more
 
     def test_preset_value_can_be_re_entered_with_y(self):
         env = values_env()
-        p = FakePrompter(True, answers=["other-account"], yes=[True, False, False, False, False, False])
+        p = FakePrompter(True, answers=["other-account"], yes=[True] + [False] * 8)
         rc, calls, cur = self.run_main(["--deploy"], env, p)
         self.assertEqual(rc, 0)
-        self.assertIn("Need 1 values (5 kept from the environment).", p.said)
+        self.assertIn("Need 1 values (8 kept from the environment).", p.said)
         self.assertEqual(calls["values"]["SNOWFLAKE_ACCOUNT"], "other-account")
         self.assertEqual(calls["values"]["GITHUB_TOKEN"], "ghp_secrettoken")
 

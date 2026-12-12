@@ -100,7 +100,7 @@ BEGIN
 
     v_target := v_db || '.' || v_schema || '.' || v_table;
 
-    -- 2) Date to load (as given), GCS folder of that date, batch id of this run
+    -- 2) Date to load (as given), R2 folder of that date, batch id of this run
     v_snap  := :P_SNAPSHOT_DATE;
     v_date  := TO_VARCHAR(:v_snap, 'YYYY-MM-DD');
     v_path  := v_stage || '/' || v_folder || '/snapshot_date=' || v_date || '/';

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS LOAD_JOB_CONFIG (
     DATASET               VARCHAR       NOT NULL COMMENT 'Feed name, written to LOAD_LOG.DATASET',
     ENABLED               BOOLEAN       DEFAULT TRUE COMMENT 'FALSE = job and monitor ignore it',
 
-    -- source (GCS)
+    -- source (Cloudflare R2)
     SOURCE_STAGE          VARCHAR       COMMENT 'External stage holding the feeds',
     SOURCE_FOLDER         VARCHAR       COMMENT 'Dataset folder; files live in <folder>/snapshot_date=YYYY-MM-DD/',
     FILE_FORMAT           VARCHAR       COMMENT 'File format used by COPY INTO',
@@ -52,10 +52,10 @@ COMMENT = 'Load job configuration, one row per job';
 MERGE INTO LOAD_JOB_CONFIG t
 USING (
     SELECT * FROM VALUES
-        ('LOAD_BRANCHES',     'branches',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'branches',     'PRD_RAW', 'CORE_BANKING', 'BRANCHES', '.*branches[^/]*[.]csv',     TRUE,  60,  'Reference snapshot'),
-        ('LOAD_CUSTOMERS',    'customers',    '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'customers',    'PRD_RAW', 'CORE_BANKING', 'CUSTOMERS', '.*customers[^/]*[.]csv',    TRUE,  60,  'Daily full snapshot'),
-        ('LOAD_ACCOUNTS',     'accounts',     '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'accounts',     'PRD_RAW', 'CORE_BANKING', 'ACCOUNTS', '.*accounts[^/]*[.]csv',     TRUE,  60,  'Daily full snapshot'),
-        ('LOAD_TRANSACTIONS', 'transactions', '@PRD_RAW.CORE_BANKING.GCS_CORE_BANKING_STG', 'transactions', 'PRD_RAW', 'CORE_BANKING', 'TRANSACTIONS', '.*transactions[^/]*[.]csv', FALSE, 120, 'Daily CDC delta, append-only, no overwrite')
+        ('LOAD_BRANCHES',     'branches',     '@PRD_RAW.CORE_BANKING.R2_CORE_BANKING_STG', 'branches',     'PRD_RAW', 'CORE_BANKING', 'BRANCHES', '.*branches[^/]*[.]csv',     TRUE,  60,  'Reference snapshot'),
+        ('LOAD_CUSTOMERS',    'customers',    '@PRD_RAW.CORE_BANKING.R2_CORE_BANKING_STG', 'customers',    'PRD_RAW', 'CORE_BANKING', 'CUSTOMERS', '.*customers[^/]*[.]csv',    TRUE,  60,  'Daily full snapshot'),
+        ('LOAD_ACCOUNTS',     'accounts',     '@PRD_RAW.CORE_BANKING.R2_CORE_BANKING_STG', 'accounts',     'PRD_RAW', 'CORE_BANKING', 'ACCOUNTS', '.*accounts[^/]*[.]csv',     TRUE,  60,  'Daily full snapshot'),
+        ('LOAD_TRANSACTIONS', 'transactions', '@PRD_RAW.CORE_BANKING.R2_CORE_BANKING_STG', 'transactions', 'PRD_RAW', 'CORE_BANKING', 'TRANSACTIONS', '.*transactions[^/]*[.]csv', FALSE, 120, 'Daily CDC delta, append-only, no overwrite')
         AS v (JOB_NAME, DATASET, SOURCE_STAGE, SOURCE_FOLDER, TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE, FILE_PATTERN, ALLOW_OVERWRITE, STALE_AFTER_MINUTES, NOTES)
 ) s
 ON t.JOB_NAME = s.JOB_NAME

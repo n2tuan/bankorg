@@ -25,8 +25,10 @@ import ledger as L  # noqa: E402
 
 SEED = 20261018
 N_CUSTOMERS = 300
-SNAPSHOT_DATE = date(2026, 10, 20)       # initial load is the 2026-10-20 snapshot; history runs up to this day
-TXN_START = date(2026, 9, 1)
+SNAPSHOT_DATE = date(2026, 12, 1)        # initial load is the 2026-12-01 snapshot; history runs up to this day
+TXN_START = SNAPSHOT_DATE - timedelta(days=49)        # transactions start 49 days before the snapshot
+HISTORY_END = SNAPSHOT_DATE - timedelta(days=20)      # customers and accounts open (and close) up to here
+CLOSE_FROM = SNAPSHOT_DATE - timedelta(days=111)      # earliest close date of a closed account
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "initial" / "core_banking"
 rnd = random.Random(SEED)
@@ -70,7 +72,7 @@ def customers(branches):
         br = rnd.choice(branches)
         br_open = date.fromisoformat(br["OPEN_DATE"])
         lo = max(br_open, dob.replace(year=dob.year + 18), date(2008, 1, 1))
-        open_date = rand_date(lo, date(2026, 9, 30))
+        open_date = rand_date(lo, HISTORY_END)
         segment = rnd.choices(["RETAIL", "PREMIUM", "SME", "PRIVATE"], [70, 18, 10, 2])[0]
         status = rnd.choices(["ACTIVE", "DORMANT", "CLOSED"], [88, 8, 4])[0]
         kyc = rnd.choices(["VERIFIED", "PENDING", "EXPIRED"], [90, 4, 6])[0]
@@ -101,7 +103,7 @@ def accounts(custs, branches):
                 [rnd.choice(["CHECKING", "SAVINGS"])]
         for t in types:
             n += 1
-            open_d = rand_date(c_open, min(c_open + timedelta(days=400), date(2026, 9, 30)))
+            open_d = rand_date(c_open, min(c_open + timedelta(days=400), HISTORY_END))
             br = home if rnd.random() < 0.8 else rnd.choice(codes)
             if status == "CLOSED":
                 st = "CLOSED"
@@ -109,7 +111,7 @@ def accounts(custs, branches):
                 st = rnd.choices(["ACTIVE", "DORMANT", "FROZEN", "CLOSED"], [88, 6, 2, 4])[0]
             close = ""
             if st == "CLOSED":
-                close = rand_date(max(open_d, date(2026, 7, 1)), date(2026, 9, 30)).isoformat()
+                close = rand_date(max(open_d, CLOSE_FROM), HISTORY_END).isoformat()
                 if date.fromisoformat(close) < open_d:
                     close = open_d.isoformat()
             rate = ""
@@ -271,7 +273,7 @@ if __name__ == "__main__":
     write_csv(ROOT / "accounts" / f"accounts_original_{len(ac)}.csv", ACC_H, ac)
     write_csv(ROOT / "transactions" / f"transactions_original_{len(tx)}.csv", TXN_H, tx)
 
-    # per-dataset readiness marker next to each CSV (same content that is uploaded to GCS)
+    # per-dataset readiness marker next to each CSV (same content that is uploaded to R2)
     counts = {"branches": total, "customers": len(cu), "accounts": len(ac), "transactions": len(tx)}
     for name, n in counts.items():
         (ROOT / name / "_SUCCESS.json").write_text(json.dumps(

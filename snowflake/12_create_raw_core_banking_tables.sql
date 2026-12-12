@@ -13,7 +13,7 @@ USE SCHEMA CORE_BANKING;
 
 -- ============================================================
 -- CUSTOMERS
--- Landing table for the daily customers snapshot feed (CSV in GCS).
+-- Landing table for the daily customers snapshot feed (CSV in R2).
 -- Append-only; all source columns are VARCHAR so a bad value never fails the load.
 -- Typing, dedup and row_hash happen in dbt staging.
 -- ============================================================
@@ -49,7 +49,7 @@ ALTER TABLE CUSTOMERS SET DATA_RETENTION_TIME_IN_DAYS = 7;
 
 -- ============================================================
 -- ACCOUNTS
--- Landing table for the daily accounts snapshot feed (CSV in GCS).
+-- Landing table for the daily accounts snapshot feed (CSV in R2).
 -- Append-only; all source columns are VARCHAR so a bad value never fails the load.
 -- Typing, dedup and row_hash happen in dbt staging.
 -- ============================================================
@@ -82,7 +82,7 @@ ALTER TABLE ACCOUNTS SET DATA_RETENTION_TIME_IN_DAYS = 7;
 
 -- ============================================================
 -- TRANSACTIONS
--- Landing table for the transactions CDC feed (CSV delta files in GCS).
+-- Landing table for the transactions CDC feed (CSV delta files in R2).
 -- Append-only: every change event is a new row, nothing is updated or deleted here.
 -- Current state is derived downstream (latest event per TRANSACTION_ID).
 -- All source columns are VARCHAR so a bad value never fails the load.
@@ -128,7 +128,7 @@ CREATE STREAM IF NOT EXISTS TRANSACTIONS_STREAM
 
 -- ============================================================
 -- BRANCHES
--- Landing table for the branches reference snapshot (CSV in GCS).
+-- Landing table for the branches reference snapshot (CSV in R2).
 -- Append-only; all source columns are VARCHAR so a bad value never fails the load.
 -- Used for the branch_code relationship test and the row access policy mapping.
 -- ============================================================

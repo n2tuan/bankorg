@@ -4,8 +4,8 @@
 -- Never run by the plain deploy (numbers from 90 up are left out): scripts/snowflake_deploy.py runs it for
 -- --drop-all, and only after the account name is confirmed.
 --
--- NOT dropped on purpose: the storage integration GCS_RAW_INT. Creating it again gives Snowflake a new GCP
--- service account, and the IAM binding on the bucket (script 14, step 3) would have to be redone.
+-- Nothing outside Snowflake is touched: the R2 bucket and its API token stay as they are (the R2 stage lives
+-- inside PRD_RAW and goes with it; script 14 creates it again).
 -- @tolerate-missing
 
 USE ROLE SYSADMIN;

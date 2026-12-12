@@ -1,6 +1,6 @@
 name: Daily feed
 
-# Generate one day of core-banking data and upload it to GCS.
+# Generate one day of core-banking data and upload it to the Cloudflare R2 bucket.
 # Started by the Cloudflare Worker bankorg-workflow-trigger at 17:30 UTC = 00:30 Vietnam time, before the
 # 05:00 load tasks (cloudflare/workflow-trigger). The date defaults to yesterday in Vietnam time.
 on:
@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   daily-feed:
@@ -21,14 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: projects/590845415587/locations/global/workloadIdentityPools/github/providers/bankorg-repo
-          service_account: gha-daily-feed@bankorg.iam.gserviceaccount.com
-
-      - uses: google-github-actions/setup-gcloud@v2
-
       - name: Generate and upload
         env:
           SNAPSHOT_DATE: ${{ inputs.date }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: scripts/run_daily.sh "$SNAPSHOT_DATE"

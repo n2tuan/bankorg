@@ -12,15 +12,14 @@ on:
       from_date:
         description: "First snapshot date to backfill, YYYY-MM-DD"
         required: true
-        default: "2026-10-21"
+        default: "2026-12-02"
       to_date:
         description: "Last snapshot date to backfill, YYYY-MM-DD (inclusive)"
         required: true
-        default: "2026-10-25"
+        default: "2026-12-11"
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: daily-dbt-staging
@@ -32,6 +31,9 @@ env:
   SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
   SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
   SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+  R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+  R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
 jobs:
   backfill:
@@ -49,13 +51,6 @@ jobs:
           cache: pip
 
       - run: pip install -r ../requirements.txt
-
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: projects/590845415587/locations/global/workloadIdentityPools/github/providers/bankorg-repo
-          service_account: gha-daily-feed@bankorg.iam.gserviceaccount.com
-
-      - uses: google-github-actions/setup-gcloud@v2
 
       - name: Snowflake key and profile
         env:

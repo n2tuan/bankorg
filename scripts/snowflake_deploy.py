@@ -8,14 +8,14 @@ Usage:
   python3 scripts/snowflake_deploy.py --deploy --with web            ... and snowflake/web_monitor/*.sql
   python3 scripts/snowflake_deploy.py --deploy --skip 00             leave one file out (here the GitHub integration)
   python3 scripts/snowflake_deploy.py --deploy --selftest            deploy twice, fail if anything differs
-  python3 scripts/snowflake_deploy.py --reset-data --deploy --load-initial 2026-10-20 --confirm <account>
+  python3 scripts/snowflake_deploy.py --reset-data --deploy --load-initial 2026-12-01 --confirm <account>
   python3 scripts/snowflake_deploy.py --drop-all [--deploy] --confirm <account>
   python3 scripts/snowflake_deploy.py --deploy --dry-run             print the plan and the values needed, connect to nothing
 
 Values (all asked ONCE, before anything runs; a value already in the environment is kept unless you say y):
   SNOWFLAKE_ACCOUNT, SNOWFLAKE_ADMIN_USER, SNOWFLAKE_ADMIN_PRIVATE_KEY_PATH, SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE
   plus one per {{ PLACEHOLDER }} found in the files that will run (DBT_USER_PUBLIC_KEY, GITHUB_TOKEN,
-  WEB_USER_PUBLIC_KEY) and, for --reset-data / --drop-all, the account name typed as a confirmation.
+  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, WEB_USER_PUBLIC_KEY) and, for --reset-data / --drop-all, the account name typed as a confirmation.
 Answers stay in memory: never written to a file, never printed (secrets show as ****).
 Without a terminal nothing can be asked: the run needs every value in the environment, or it stops with exit code 2
 and the list of what is missing, before it connects.
@@ -57,6 +57,9 @@ CONNECTION = [
 PLACEHOLDERS = {
     "DBT_USER_PUBLIC_KEY": Var("DBT_USER_PUBLIC_KEY", "public key of DBT_USER: the body of bankorg_dbt.pub, or the path of that file", kind="pubkey"),
     "GITHUB_TOKEN": Var("GITHUB_TOKEN", "GitHub token for the Git integration (hidden)", secret=True),
+    "R2_ACCOUNT_ID": Var("R2_ACCOUNT_ID", "Cloudflare account id (the part before .r2.cloudflarestorage.com)"),
+    "R2_ACCESS_KEY_ID": Var("R2_ACCESS_KEY_ID", "Access Key ID of the R2 API token (hidden)", secret=True),
+    "R2_SECRET_ACCESS_KEY": Var("R2_SECRET_ACCESS_KEY", "Secret Access Key of the R2 API token (hidden)", secret=True),
     "WEB_USER_PUBLIC_KEY": Var("WEB_USER_PUBLIC_KEY", "public key of WEB_USER: the body of the web .pub, or the path of that file", kind="pubkey"),
 }
 CONFIRM = Var("CONFIRM_ACCOUNT", "type the Snowflake account name to confirm the deletion", reenter=False)
@@ -255,7 +258,8 @@ class Failed(Exception):
 class Runner:
     def __init__(self, cursor, values, say):
         self.cur, self.values, self.say = cursor, values, say
-        self.secrets = [values[k] for k in ("SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE", "GITHUB_TOKEN") if k in values]
+        self.secrets = [values[k] for k in ("SNOWFLAKE_ADMIN_PRIVATE_KEY_PASSPHRASE", "GITHUB_TOKEN",
+                                                   "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY") if k in values]
 
     def mask(self, text):
         for s in self.secrets:
@@ -338,7 +342,7 @@ def parse(argv):
         try:
             date.fromisoformat(a.load_initial)
         except ValueError:
-            ap.error("--load-initial needs a date like 2026-10-20")
+            ap.error("--load-initial needs a date like 2026-12-01")
     return a
 
 
