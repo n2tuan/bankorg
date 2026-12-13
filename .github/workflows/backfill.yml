@@ -77,7 +77,9 @@ jobs:
             echo "::group::$day"
             scripts/run_daily.sh "$day"
             python3 scripts/load_day.py "$day"
-            (cd dbt && dbt build --target prod --exclude "test_name:relationships" --exclude-resource-type unit_test)
+            # snapshot_date on purpose: without it the balance fact runs up to yesterday on every day of the backfill
+            (cd dbt && dbt build --target prod --exclude "test_name:relationships" --exclude-resource-type unit_test \
+              --vars "{snapshot_date: '$day'}")
             echo "::endgroup::"
             day=$(date -d "$day + 1 day" +%F)
           done
